@@ -6,6 +6,10 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- `localpilot remote setup` says what to do when it cannot reach Tailscale:
+  Tailscale is not installed or not running, setup needs it installed and
+  signed in (MagicDNS and HTTPS Certificates on), where to get it, and to run
+  `remote setup --check` afterwards. LocalHub#255.
 - Windows: `localpilot.exe` and `localx.exe` link the C runtime statically,
   so they start on a Windows without the Visual C++ Redistributable; the
   release checks every shipped binary for runtime imports, and a source

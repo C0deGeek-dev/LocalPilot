@@ -391,7 +391,10 @@ fn token_from_bytes(bytes: &[u8]) -> Option<Token> {
 fn app_unreachable_reason(error: &std::io::Error) -> String {
     match error.kind() {
         std::io::ErrorKind::ConnectionRefused => {
-            "the Tailscale app is not running (nothing answers on the port it recorded)".to_string()
+            format!(
+                "the Tailscale app is not running (nothing answers on the port it recorded). \
+                 {GET_TAILSCALE}"
+            )
         }
         _ => unreachable_reason(error),
     }
@@ -409,11 +412,18 @@ fn basic_auth(token: &Token) -> Result<header::HeaderValue, ApiFailure> {
     Ok(value)
 }
 
+/// What a user without a working Tailscale does next. Setup needs Tailscale
+/// installed and signed in, with MagicDNS and HTTPS Certificates on.
+const GET_TAILSCALE: &str = "Setup needs Tailscale installed and signed in, with MagicDNS and \
+     HTTPS Certificates turned on: get it from https://tailscale.com/download, then run \
+     `localpilot remote setup --check`";
+
 fn unreachable_reason(error: &std::io::Error) -> String {
     match error.kind() {
-        std::io::ErrorKind::NotFound => {
-            "Tailscale is not running (no daemon endpoint on this computer)".to_string()
-        }
+        std::io::ErrorKind::NotFound => format!(
+            "Tailscale is not installed or not running (no daemon endpoint on this computer). \
+             {GET_TAILSCALE}"
+        ),
         std::io::ErrorKind::PermissionDenied => {
             "this user may not talk to Tailscale's daemon".to_string()
         }
@@ -1267,6 +1277,29 @@ mod tests {
     use super::*;
     use serde_json::json;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    #[test]
+    fn a_missing_daemon_says_to_install_tailscale_and_where_to_get_it() {
+        let reason = unreachable_reason(&std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert!(reason.contains("not installed or not running"), "{reason}");
+        assert!(
+            reason.contains("https://tailscale.com/download"),
+            "{reason}"
+        );
+        assert!(
+            reason.contains("localpilot remote setup --check"),
+            "{reason}"
+        );
+        let shown = ApiFailure::Unreachable(reason).to_string();
+        assert!(shown.starts_with("could not reach Tailscale on this computer:"));
+    }
+
+    #[test]
+    fn other_unreachable_causes_keep_their_own_wording() {
+        let denied =
+            unreachable_reason(&std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        assert!(!denied.contains("tailscale.com/download"), "{denied}");
+    }
 
     // Fixtures are shaped from the published Tailscale status and Serve config
     // types of the supported releases. Their shape (the fields read here and
