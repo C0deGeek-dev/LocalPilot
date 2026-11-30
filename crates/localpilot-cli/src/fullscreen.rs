@@ -5338,6 +5338,9 @@ async fn drive_operation_chain(
                         false
                     }
                     PromptTarget::Agent => {
+                        if let Some(host) = &ctx.stages.remote {
+                            host.publish_pending_prompt(runtime, &prompt.text);
+                        }
                         let exit = drive_turn(
                             terminal,
                             app,
@@ -28838,6 +28841,71 @@ last_seen = "2026-08-10"
             turn_text.clone(),
             epoch.clone(),
         )
+    }
+
+    /// A device that attaches while a turn is still thinking sees the prompt
+    /// the turn is answering: the snapshot carries it before the turn ends.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_device_attaching_mid_turn_sees_the_prompt_being_answered() {
+        use crate::server_cmd::tests::*;
+        let factory = std::sync::Arc::new(FakeFactory::new(
+            localpilot_llm::FakeProvider::new().text("x"),
+        ));
+        let mut bundle = brief_session(
+            factory.dir.path(),
+            scripted(&["an answer", "another answer"]),
+        )
+        .await;
+        let source = std::sync::Arc::new(crate::relay_source::SessionSource::start(
+            localpilot_rpc::AskRegistry::default(),
+        ));
+        run_a_turn(&mut bundle.runtime, &source, "first question").await;
+        let host = remote_host::RemoteHost::new(
+            std::sync::Arc::new(crate::remote_share::RemoteShare::new(
+                std::sync::Arc::new(|| {
+                    Box::pin(async { Err(std::io::Error::other("no server in this test").into()) })
+                }),
+                std::sync::Arc::new(|_: &str| None),
+                std::sync::Arc::new(|_| None),
+                source.clone(),
+            )),
+            &std::env::temp_dir(),
+        );
+        host.publish(&bundle.runtime, false);
+        settle_source().await;
+        // The turn is about to run: the host has not appended the prompt yet.
+        host.publish_pending_prompt(&bundle.runtime, "now fix the bug");
+        settle_source().await;
+        let (snapshot, _) = source.feed().snapshot(&(Vec::new(), false), &|| {
+            crate::server_feed::Admission::default()
+        });
+        let (history, _, _) = texts_of(&snapshot);
+        assert_eq!(
+            history.last().map(String::as_str),
+            Some("now fix the bug"),
+            "{history:?}"
+        );
+        assert_eq!(history.iter().filter(|t| *t == "first question").count(), 1);
+        // The turn ends and the real history arrives: the prompt is not doubled.
+        run_a_turn(&mut bundle.runtime, &source, "now fix the bug").await;
+        host.publish(&bundle.runtime, false);
+        settle_source().await;
+        let (snapshot, _) = source.feed().snapshot(&(Vec::new(), false), &|| {
+            crate::server_feed::Admission::default()
+        });
+        let (history, _, _) = texts_of(&snapshot);
+        assert_eq!(
+            history.iter().filter(|t| *t == "now fix the bug").count(),
+            1,
+            "{history:?}"
+        );
+    }
+
+    async fn settle_source() {
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

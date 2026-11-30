@@ -326,6 +326,25 @@ impl RemoteHost {
         }
         *self.published.borrow_mut() = Some((session, history));
     }
+
+    /// A model turn is about to answer `prompt`. The runtime keeps the prompt
+    /// out of its conversation until the turn ends, and the runtime is busy
+    /// for the turn, so a device that attaches meanwhile would see a thinking
+    /// session without the question it is thinking about. Publish the
+    /// conversation with the prompt on its end; when the turn ends the real
+    /// history replaces it (and corrects it if the turn never recorded the
+    /// prompt).
+    pub(super) fn publish_pending_prompt(&self, runtime: &SessionRuntime, prompt: &str) {
+        let session = runtime.session_id();
+        let mut conversation = runtime.conversation().to_vec();
+        conversation.push(localpilot_core::Message::text(
+            localpilot_core::Role::User,
+            prompt,
+        ));
+        let history = crate::relay_source::history_of(&conversation);
+        self.share.source().publish(history.clone());
+        *self.published.borrow_mut() = Some((session, history));
+    }
 }
 
 /// The status-line label (full, and short for a narrow line): sharing, and

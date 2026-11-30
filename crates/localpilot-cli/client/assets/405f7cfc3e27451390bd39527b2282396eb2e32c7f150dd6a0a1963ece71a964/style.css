@@ -187,6 +187,10 @@ main.has-projects > #sessions-panel:not([hidden]) { position: relative; display:
 .message[data-delivery="rejected"] .delivery-status { color: var(--danger); }
 .activity-group { margin: .75rem 0; border-color: var(--border); background: var(--surface-2); }
 .activity-group > summary { min-height: 48px; padding: .75rem 1rem; font: 650 .75rem/1.4 var(--mono); color: var(--muted); }
+.thinking { margin: .75rem 0; border-color: var(--border); background: transparent; color: var(--muted); }
+.thinking > summary { min-height: 48px; padding: .75rem 1rem; font: 650 .75rem/1.4 var(--mono); color: var(--muted); }
+.thinking > pre { margin: 0; padding: 0 1rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-style: italic; }
+.check { display: flex; align-items: center; gap: .625rem; min-height: 48px; }
 .tool { border-top: 1px solid var(--border); padding: .75rem 1rem; min-width: 0; }
 .tool-output, .code-block { white-space: pre; overflow: auto; font: .8125rem/1.6 var(--mono); }
 .tool-output { max-height: 24rem; margin: 0; color: var(--muted); }

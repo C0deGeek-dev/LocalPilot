@@ -40,6 +40,9 @@ const BOUNDED_LIVE_CAPACITY: usize = 256;
 pub(crate) const BOUNDED_RECORD_MAX: usize = 32 * 1024;
 /// The current turn's text kept for a snapshot (its tail).
 const TURN_TEXT_CAP: usize = 64 * 1024;
+/// The running turn's reasoning kept for a snapshot (its tail). Smaller than
+/// the text: a device shows it only when asked, and it is never history.
+const TURN_REASONING_CAP: usize = 16 * 1024;
 /// Stored transcript messages and bytes a snapshot carries.
 const HISTORY_MESSAGES: usize = 20;
 const HISTORY_BYTES: usize = 64 * 1024;
@@ -54,6 +57,8 @@ struct Projection {
     /// `None` when the current turn's text was lost.
     turn_text: Option<String>,
     turn_text_truncated: bool,
+    /// The running turn's reasoning so far, a tail. Empty when none.
+    turn_reasoning: String,
     asks: BTreeMap<String, AskDetail>,
     /// Pending asks too large to keep (byte-bounded feeds): while any is
     /// pending the feed cannot be shared.
@@ -69,6 +74,7 @@ impl Projection {
             plan: None,
             turn_text: Some(String::new()),
             turn_text_truncated: false,
+            turn_reasoning: String::new(),
             asks: BTreeMap::new(),
             oversized_asks: std::collections::BTreeSet::new(),
             oversized_plan: false,
@@ -83,6 +89,11 @@ impl Projection {
                 self.oversized_plan = false;
                 self.turn_text = Some(String::new());
                 self.turn_text_truncated = false;
+                self.turn_reasoning.clear();
+            }
+            ServerEvent::ReasoningDelta { text } => {
+                self.turn_reasoning.push_str(text);
+                keep_tail(&mut self.turn_reasoning, TURN_REASONING_CAP);
             }
             ServerEvent::TextDelta { text } => {
                 if let Some(turn_text) = &mut self.turn_text {
@@ -1039,6 +1050,9 @@ fn snapshot(
         asks: projection.asks.values().cloned().collect(),
         turn_text: projection.turn_text.clone(),
         turn_text_truncated: projection.turn_text_truncated,
+        turn_reasoning: (projection.turn == TurnState::Running
+            && !projection.turn_reasoning.is_empty())
+        .then(|| projection.turn_reasoning.clone()),
         history: history.0.clone(),
         history_truncated: history.1,
         name,
@@ -1319,6 +1333,41 @@ mod tests {
             } => (turn, turn_text, asks, seq),
             other => panic!("expected a snapshot, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_snapshot_carries_the_reasoning_of_a_running_turn_only() {
+        let reasoning = |event: ServerEvent| match event {
+            ServerEvent::Snapshot { turn_reasoning, .. } => turn_reasoning,
+            other => panic!("expected a snapshot, got {other:?}"),
+        };
+        let feed = Arc::new(SessionFeed::new(16, usize::MAX));
+        assert_eq!(reasoning(feed.snapshot(&no_history(), &idle).0), None);
+        feed.push(ServerEvent::TurnStarted);
+        // Thinking has started and no answer text exists yet: the window a
+        // device attaching mid-turn lands in.
+        feed.push(ServerEvent::ReasoningDelta {
+            text: "weighing ".to_string(),
+        });
+        feed.push(ServerEvent::ReasoningDelta {
+            text: "options".to_string(),
+        });
+        assert_eq!(
+            reasoning(feed.snapshot(&no_history(), &idle).0).as_deref(),
+            Some("weighing options")
+        );
+        feed.push(ServerEvent::Stopped {
+            reason: "completed".to_string(),
+        });
+        assert_eq!(reasoning(feed.snapshot(&no_history(), &idle).0), None);
+        // The next turn starts clean and the tail is bounded.
+        feed.push(ServerEvent::TurnStarted);
+        assert_eq!(reasoning(feed.snapshot(&no_history(), &idle).0), None);
+        feed.push(ServerEvent::ReasoningDelta {
+            text: "x".repeat(TURN_REASONING_CAP + 10),
+        });
+        let kept = reasoning(feed.snapshot(&no_history(), &idle).0).unwrap();
+        assert_eq!(kept.len(), TURN_REASONING_CAP);
     }
 
     #[test]
@@ -1777,6 +1826,7 @@ mod tests {
                 asks: Vec::new(),
                 turn_text: None,
                 turn_text_truncated: false,
+                turn_reasoning: None,
                 history: Vec::new(),
                 history_truncated: false,
                 name: Some(name.to_string()),

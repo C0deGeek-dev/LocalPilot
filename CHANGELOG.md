@@ -6,6 +6,12 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- A device that attaches while a turn is still thinking sees the prompt the
+  turn is answering, and the running turn's reasoning so far in a new optional
+  snapshot field `turn_reasoning`. Before, the prompt appeared only after the
+  turn ended. The embedded companion app is LocalLink 0.1.7: it reconnects by
+  itself after a lost connection and has a Show thinking setting (off by
+  default). LocalHub#255.
 - `localpilot remote setup` says what to do when it cannot reach Tailscale:
   Tailscale is not installed or not running, setup needs it installed and
   signed in (MagicDNS and HTTPS Certificates on), where to get it, and to run

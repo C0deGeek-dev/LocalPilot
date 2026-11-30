@@ -10100,6 +10100,7 @@ pub(crate) mod tests {
             plan: None,
             asks: Vec::new(),
             turn_text: Some("t".to_string()),
+            turn_reasoning: None,
             turn_text_truncated: false,
             history: vec![localpilot_rpc::HistoryMessage {
                 role: "user".to_string(),

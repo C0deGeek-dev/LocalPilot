@@ -1,4 +1,4 @@
 # The LocalLink companion app build this binary embeds.
 # Update it with the steps in docs/companion-app.md.
-revision 97f6ac8d28800bb6355692f727786e886e9f1c10
-bundle-sha256 87816a99e55b2bd80eaed27daeb14f94ccd6ff2e1bfe0dc23d56026aefb02f6b
+revision dc39617801d96467c5c011142d30c730cf47de4f
+bundle-sha256 36bac40b7d086d4242224a2f95950ebc0273abbef2ab4cf4a7e4be7c90ebf22e

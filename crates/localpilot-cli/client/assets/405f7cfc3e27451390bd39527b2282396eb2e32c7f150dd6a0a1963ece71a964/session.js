@@ -14,9 +14,14 @@ function normalizeAsk(ask) {
 }
 
 export class Sessions {
-  constructor({ origin, fetch, socket, changed, schedule, unschedule, now = () => Date.now(), timeout = 15000, supported = protocol }) {
-    Object.assign(this, { origin, fetch, socket, changed, schedule, unschedule, now, timeout });
+  constructor({ origin, fetch, socket, changed, schedule, unschedule, now = () => Date.now(), timeout = 15000, supported = protocol,
+    visible = () => true, online = () => true, retryDelays = [500, 2000, 4000, 8000, 16000, 30000] }) {
+    Object.assign(this, { origin, fetch, socket, changed, schedule, unschedule, now, timeout, visible, online, retryDelays });
     this.supported = supported;
+    this.retryTimer = null;
+    this.retryAttempt = 0;
+    // Whether this device shows the model's thinking; set from Devices.
+    this.showThinking = false;
     this.generation = 0;
     this.nextId = 0;
     this.snapshotWait = 0;
@@ -167,6 +172,8 @@ export class Sessions {
   close(phase = 'disconnected') {
     ++this.generation;
     this.unschedule(this.attachTimer);
+    this.unschedule(this.retryTimer);
+    this.retryTimer = null;
     for (const pending of this.pending.values()) {
       this.unschedule(pending.timer);
       if (pending.entry) pending.entry.delivery = 'unknown';
@@ -224,7 +231,40 @@ export class Sessions {
       this.waitForSnapshot();
     } catch { this.fail('disconnected'); }
   }
-  fail(phase) { this.close(this.authorized ? phase : 'unpaired'); this.emit(); }
+  fail(phase) {
+    this.close(this.authorized ? phase : 'unpaired');
+    if (this.phase === 'disconnected') this.scheduleRetry();
+    this.emit();
+  }
+  // A lost connection is retried by itself, a few times with growing waits:
+  // a phone that slept or changed network comes back without the person
+  // pressing Reconnect. Only a plain disconnect is retried. A closed,
+  // refused, incompatible or unpaired session is not, and the attempts are
+  // bounded so a device the PC no longer accepts is not retried forever. A
+  // retry reattaches for a fresh snapshot; nothing in flight is sent again.
+  get canResume() {
+    return this.authorized && this.phase === 'disconnected' && Boolean(this.selected) &&
+      Boolean(this.workspace?.online) && this.origin.startsWith('https://');
+  }
+  scheduleRetry() {
+    this.unschedule(this.retryTimer);
+    this.retryTimer = null;
+    if (!this.canResume || this.retryAttempt >= this.retryDelays.length) return;
+    const delay = this.retryDelays[this.retryAttempt++];
+    const generation = this.generation;
+    this.retryTimer = this.schedule(() => {
+      this.retryTimer = null;
+      if (generation === this.generation && this.canResume && this.visible() && this.online()) this.attach(this.selected.id);
+    }, delay);
+  }
+  // The page came back (visible again, network back, restored from the page
+  // cache): try now, with a fresh set of attempts. Returns whether it tried.
+  resume() {
+    if (!this.canResume || !this.visible() || !this.online()) return false;
+    this.retryAttempt = 0;
+    this.attach(this.selected.id);
+    return true;
+  }
   waitForSnapshot() {
     this.unschedule(this.attachTimer);
     const generation = this.generation;
@@ -253,6 +293,7 @@ export class Sessions {
         !Array.isArray(event.asks) || (event.plan !== undefined && event.plan !== null && (!Array.isArray(event.plan) ||
           event.plan.some((step) => typeof step.title !== 'string' || typeof step.status !== 'string'))) ||
         (event.turn_text !== undefined && event.turn_text !== null && typeof event.turn_text !== 'string') ||
+        (event.turn_reasoning !== undefined && event.turn_reasoning !== null && typeof event.turn_reasoning !== 'string') ||
         !validName(event.name)) throw new Error('snapshot');
       if (event.name !== undefined) this.rename(event.name);
       const asks = event.asks.map(normalizeAsk);
@@ -284,6 +325,8 @@ export class Sessions {
       // the end of the turn) stay, in order: the running prompt before its
       // reply, queued follow-ups after it.
       this.entries = [...local.accepted];
+      // The reasoning so far comes before the answer text it led to.
+      if (event.turn === 'running' && event.turn_reasoning) this.entries.push({ type: 'reasoning', text: event.turn_reasoning });
       if (event.turn === 'running' && event.turn_text) this.entries.push({ type: 'assistant', text: event.turn_text });
       this.entries.push(...local.queued, ...local.unconfirmed);
       this.plan = event.plan || [];
@@ -324,7 +367,7 @@ export class Sessions {
     } else if ((event.type === 'error' || event.type === 'rejected') && !this.ready) {
       this.fail('refused'); return;
     }
-    if (this.ready) this.synced = this.now();
+    if (this.ready) { this.synced = this.now(); this.retryAttempt = 0; }
     this.emit();
   }
   // Split this view's own inputs for a snapshot with `history`. An accepted or
@@ -358,6 +401,14 @@ export class Sessions {
         let entry = this.entries.at(-1);
         if (entry?.type !== 'assistant') { entry = { type: 'assistant', text: '' }; this.entries.push(entry); }
         entry.text += event.text;
+        break;
+      }
+      case 'reasoning_delta': {
+        // Kept apart from the answer; the view shows it only when asked.
+        if (typeof event.text !== 'string') break;
+        const last = this.entries.at(-1);
+        if (last?.type === 'reasoning') last.text += event.text;
+        else this.entries.push({ type: 'reasoning', text: event.text });
         break;
       }
       case 'tool_started': this.entries.push({ type: 'tool', id: event.id, name: event.name, output: '', running: true }); break;

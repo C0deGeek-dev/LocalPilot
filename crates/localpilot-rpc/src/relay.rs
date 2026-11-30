@@ -315,6 +315,7 @@ mod tests {
                 .collect(),
             turn_text: Some(text.to_string()),
             turn_text_truncated: false,
+            turn_reasoning: None,
             history: Vec::new(),
             history_truncated: false,
             name: Some("Named on the PC".to_string()),

@@ -4,6 +4,7 @@ import { mountCompanion } from './companion-view.js';
 import { prepareOffline } from './offline.js';
 import { saveUpdateState, takeUpdateState } from './update-state.js';
 import { mountTheme } from './theme.js';
+import { mountThinking } from './thinking.js';
 import { destinationFromHash, pageTitle } from './accessibility.js';
 
 // Navigation is local. A network connection alone never enables session controls.
@@ -29,6 +30,7 @@ if (typeof document !== 'undefined') {
   let incoming = takePairingLink(window.location, window.history);
   mountTheme(document, window);
   const sessions = mountSessions(document, window);
+  mountThinking(document, window, (shown) => { sessions.showThinking = shown; sessions.emit(); });
   const updateState = takeUpdateState(window);
   if (updateState) sessions.drafts = new Map(updateState.drafts);
   const element = (id) => document.getElementById(id);

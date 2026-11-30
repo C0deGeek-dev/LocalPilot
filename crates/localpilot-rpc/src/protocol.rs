@@ -751,6 +751,11 @@ pub enum ServerEvent {
         turn_text: Option<String>,
         #[serde(default)]
         turn_text_truncated: bool,
+        /// The running turn's reasoning so far (its tail), when the model has
+        /// produced any. Absent when the turn is not running or has none.
+        /// Additive: a client that does not know it ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn_reasoning: Option<String>,
         /// The session's stored transcript tail. It may not include the
         /// current turn.
         history: Vec<HistoryMessage>,

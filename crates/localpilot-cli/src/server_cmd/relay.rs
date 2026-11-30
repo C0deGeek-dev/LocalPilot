@@ -1030,6 +1030,7 @@ pub(super) fn relayed_for_test(hosts: &HostMap) -> SessionId {
         asks: Vec::new(),
         turn_text: Some("a shared turn".to_string()),
         turn_text_truncated: false,
+        turn_reasoning: None,
         history: Vec::new(),
         history_truncated: false,
         name: None,
