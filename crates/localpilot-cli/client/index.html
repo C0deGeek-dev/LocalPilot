@@ -6,20 +6,20 @@
     <meta name="theme-color" content="#f4f7f6" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#070b0f" media="(prefers-color-scheme: dark)">
     <meta name="color-scheme" content="light dark">
-    <meta name="locallink-generation" content="405f7cfc3e27451390bd39527b2282396eb2e32c7f150dd6a0a1963ece71a964">
+    <meta name="locallink-generation" content="b88e8a920797b8925407b8fb4e30e00602e18a8339f2c04911c45454de99edb7">
     <meta name="application-version" content="0.1.7">
     <meta name="referrer" content="no-referrer">
     <title>LocalLink</title>
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" href="/assets/405f7cfc3e27451390bd39527b2282396eb2e32c7f150dd6a0a1963ece71a964/icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/assets/405f7cfc3e27451390bd39527b2282396eb2e32c7f150dd6a0a1963ece71a964/style.css">
-    <script type="module" src="/assets/405f7cfc3e27451390bd39527b2282396eb2e32c7f150dd6a0a1963ece71a964/app.js"></script>
+    <link rel="icon" href="/assets/b88e8a920797b8925407b8fb4e30e00602e18a8339f2c04911c45454de99edb7/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/b88e8a920797b8925407b8fb4e30e00602e18a8339f2c04911c45454de99edb7/style.css">
+    <script type="module" src="/assets/b88e8a920797b8925407b8fb4e30e00602e18a8339f2c04911c45454de99edb7/app.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
       <header class="masthead">
-        <a class="brand" href="#sessions"><img src="/assets/405f7cfc3e27451390bd39527b2282396eb2e32c7f150dd6a0a1963ece71a964/icon.svg" alt="" width="32" height="32"><span class="brand-name">LocalLink<span>YOUR PC, WITH YOU</span></span></a>
+        <a class="brand" href="#sessions"><img src="/assets/b88e8a920797b8925407b8fb4e30e00602e18a8339f2c04911c45454de99edb7/icon.svg" alt="" width="32" height="32"><span class="brand-name">LocalLink<span>YOUR PC, WITH YOU</span></span></a>
         <div class="masthead-status">
           <details id="app-status" class="app-status"><summary><span id="app-update-label">App status</span></summary><div class="app-status-panel"><p id="app-version" class="help">LocalLink 0.1.7</p><p id="app-update" class="help"></p></div></details>
           <span id="app-update-announce" class="visually-hidden" role="status"></span>
@@ -116,7 +116,7 @@
           <p class="eyebrow">Devices</p>
           <h1 id="devices-title" tabindex="-1">Your connection.<br>Your choice.</h1>
           <div class="empty-state"><h2>Appearance</h2><label for="theme-preference">Theme</label><select id="theme-preference" aria-describedby="theme-help"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select><p id="theme-help" class="help">Follow system uses your device’s light or dark appearance. Your choice is saved on this browser when available.</p></div>
-          <div class="empty-state"><h2>This device</h2><p id="device-status" role="status"></p><ul id="device-list"></ul><label class="check"><input type="checkbox" id="show-thinking" aria-describedby="thinking-help"> Show thinking</label><p id="thinking-help" class="help">Shows the model’s thinking in a session while it works, apart from its answer. Off by default. Your choice is saved on this device only.</p><div class="actions"><button id="refresh-device" class="secondary">Refresh access</button><button id="revoke-device" class="secondary">Revoke this device</button></div>
+          <div class="empty-state"><h2>This device</h2><p id="device-status" role="status"></p><ul id="device-list"></ul><div class="setting"><label class="setting-row" for="show-thinking"><span>Show thinking</span><input type="checkbox" id="show-thinking" role="switch" aria-describedby="thinking-help"></label><p id="thinking-help" class="help">Shows the model’s thinking while it works, apart from its answer. Saved on this device only.</p></div><div class="actions"><button id="refresh-device" class="secondary">Refresh access</button><button id="revoke-device" class="secondary">Revoke this device</button></div>
             <div id="revoke-confirm" hidden><p>End this device’s access to all projects on this PC? Pair again on your PC to reconnect.</p><div class="actions"><button id="confirm-revoke">Revoke access</button><button id="cancel-revoke" class="secondary">Keep access</button></div></div>
           </div>
           <div id="notification-settings" class="empty-state" hidden><h2>Notifications</h2><p>Connected in app and notifications enabled are separate. Lock-screen notifications contain generic text. Opening one fetches current state and never approves a request.</p><label for="notification-workspace">Project for notifications</label><select id="notification-workspace"></select><p id="notification-status" role="status"></p><div class="actions"><button id="enable-notifications">Enable notifications</button><button id="test-notification" class="secondary">Test notification</button><button id="off-notifications" class="secondary">Turn notifications off</button></div></div>

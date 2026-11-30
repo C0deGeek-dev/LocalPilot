@@ -4,7 +4,7 @@ import { keyedItems, setText } from './accessibility.js';
 
 export function mountCompanion(document, window, sessions, checkAccess) {
   const el = (id) => document.getElementById(id);
-  const make = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
+  const make = (tag, text, className) => { const node = document.createElement(tag); if (text !== null && text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
   const text = (id, value) => setText(el(id), value);
   let approvalInvoker;
   let notificationProjectsKey;
@@ -16,7 +16,10 @@ export function mountCompanion(document, window, sessions, checkAccess) {
     el('device-list').replaceChildren();
     if (device.record) {
       const record = device.record;
-      const item = make('li', `${record.name} · this device · ${record.scope === 'control' ? 'Control' : 'Observe only'} · ${record.this_workspace_only ? 'This project only' : 'All allowed projects'}`);
+      const item = make('li', null, 'device-row');
+      const title = make('span', null, 'device-title');
+      title.append(make('span', record.name, 'device-name'), make('span', 'This device', 'device-badge'));
+      item.append(title, make('span', `${record.scope === 'control' ? 'Control' : 'Observe only'} · ${record.this_workspace_only ? 'This project only' : 'All allowed projects'}`, 'device-meta'));
       el('device-list').append(item);
     }
     el('refresh-device').disabled = !device.authorized || device.busy;
