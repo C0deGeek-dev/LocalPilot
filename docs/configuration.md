@@ -1311,6 +1311,12 @@ material across files, including giant lines.
 budgets, cancellation and required verification. The sizing-only baseline
 requirement and opaque retry block apply only with sizing enabled.
 
+A `read_file` over the read limit is not refused: it returns one page that
+starts at the requested line (earlier lines are skipped, however large the file
+is), ends at the limit's line count, the end of the requested range or the
+byte budget, and names the next page. A single line longer than the byte
+budget is returned cut, with a note, so the read still moves on.
+
 After a bounded write exceeds these limits, the runtime refuses model-requested
 shell commands and background starts for that unit, except a command it can
 show only reads: a pipeline of read-only cmdlets, optionally with a property

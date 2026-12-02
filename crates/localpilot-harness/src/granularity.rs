@@ -446,6 +446,12 @@ impl WorkUnit {
             // errors are left to that authorized read too.
             let end = input.get("end_line").and_then(Value::as_u64)?;
             let bounded = end >= start && end - start < profile.max_read_lines as u64;
+            // A `read_file` page wider than the limit is not refused: the tool
+            // serves the first page of the range and names the next one, so the
+            // read still moves on instead of costing a refusal.
+            if !bounded && name == "read_file" && end >= start {
+                return None;
+            }
             if !bounded {
                 return Some(WorkRefusal { message: format!(
                     "work envelope: request an explicit start_line/end_line page within the read limit. {}",

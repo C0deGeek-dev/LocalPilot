@@ -1322,9 +1322,9 @@ mod tests {
         }
     }
 
-    fn refused_reads(root: &Path) -> localpilot_llm::FakeProvider {
-        // An explicit oversized range stays outside the automatic envelope;
-        // implicit requests now receive a bounded first page.
+    fn wide_reads(root: &Path) -> localpilot_llm::FakeProvider {
+        // An explicit range wider than the read limit is served as a bounded
+        // first page, as an implicit request is: neither is a refusal.
         std::fs::write(
             root.join("oversized.txt"),
             "large source line\n".repeat(20_000),
@@ -1389,7 +1389,7 @@ mod tests {
         std::fs::create_dir(dir.path().join("evidence")).unwrap();
         let evidence = "roman boundary checked\n";
         std::fs::write(dir.path().join("evidence/a.txt"), evidence).unwrap();
-        let mut provider = refused_reads(dir.path());
+        let mut provider = wide_reads(dir.path());
         // 183 unique equivalent queries, then 15 exact repeats. Every result
         // contains the same evidence; no pair occurs three times in a window.
         for i in 0..199 {
@@ -1407,7 +1407,7 @@ mod tests {
         let post = judgement(&mut judge, dir.path(), &request(Need::Review)).await;
         assert_eq!(
             judge.turns[0],
-            (StopReason::BudgetExceeded, 200, 2, 1, false)
+            (StopReason::BudgetExceeded, 200, 0, 1, false)
         );
         assert_eq!(judge.turns[1].0, StopReason::Done);
         assert_eq!(post.kind, "ESCALATE");
@@ -1433,7 +1433,7 @@ mod tests {
             writeln!(evidence, "evidence-{i:03}").unwrap();
         }
         std::fs::write(dir.path().join("evidence/a.txt"), &evidence).unwrap();
-        let mut provider = refused_reads(dir.path());
+        let mut provider = wide_reads(dir.path());
         for i in 0..185 {
             provider = provider.tool_call(
                 &format!("search{i}"),
@@ -1448,7 +1448,7 @@ mod tests {
             )],
         );
         let post = judgement(&mut judge, dir.path(), &request(Need::Review)).await;
-        assert_eq!(judge.turns[0], (StopReason::Done, 187, 2, 185, false));
+        assert_eq!(judge.turns[0], (StopReason::Done, 187, 0, 185, false));
         assert_eq!(post.kind, "VERDICT");
         assert!(post
             .body
@@ -1466,7 +1466,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("evidence")).unwrap();
         std::fs::write(dir.path().join("evidence/a.txt"), "roman\n").unwrap();
-        let mut provider = refused_reads(dir.path());
+        let mut provider = wide_reads(dir.path());
         for i in 0..10 {
             provider = provider.tool_call(
                 &format!("search{i}"),
@@ -1485,7 +1485,7 @@ mod tests {
         // The second identical search is nudged and the third stops the turn.
         assert_eq!(judge.turns[0].0, StopReason::NoProgress);
         assert_eq!(judge.turns[0].1, 5);
-        assert_eq!(judge.turns[0].2, 2);
+        assert_eq!(judge.turns[0].2, 0);
         assert!(judge.turns[0].4);
         assert_eq!(post.kind, "VERDICT");
         assert!(judge.feedback[1].as_ref().unwrap().contains("NoProgress"));

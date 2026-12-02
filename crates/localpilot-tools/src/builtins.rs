@@ -1,6 +1,6 @@
 //! The builtin tools.
 
-use std::io::Read;
+use std::io::{BufRead as _, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -639,6 +639,16 @@ impl Tool for ReadFile {
         let original_input = input;
         let mut input: ReadFileInput = parse_input(&original_input)?;
         let path = ctx.workspace.normalize(Path::new(&input.path))?;
+        // A read without an end line, or with one wider than the read limit, is
+        // served as one bounded page that starts at the requested line.
+        let page_limits = limits.filter(|limits| {
+            input.end_line.is_none_or(|end| {
+                end.saturating_sub(input.start_line.unwrap_or(1).max(1) - 1) > limits.max_lines
+            })
+        });
+        if let Some(limits) = page_limits {
+            return bounded_page(&path, &input, &original_input, limits);
+        }
         let limits = limits.filter(|_| input.end_line.is_none());
         let refusal = || {
             ToolError::WorkEnvelope(
@@ -748,6 +758,135 @@ impl Tool for ReadFile {
         };
         Ok(cap(output).touching(touch))
     }
+}
+
+/// One bounded page of a file, read from the requested line on.
+///
+/// The page ends at the read limit's line count, at the end of the requested
+/// range, or when the next line would pass the byte budget, whichever comes
+/// first; it always makes progress, so a line longer than the budget is
+/// served cut. When more remains the output names the next page. Reading
+/// starts at the requested line (earlier lines are skipped, not returned), so
+/// a page deep in a file larger than the byte budget is as readable as the
+/// first one.
+fn bounded_page(
+    path: &Path,
+    input: &ReadFileInput,
+    original_input: &Value,
+    limits: FileReadLimits,
+) -> Result<ToolOutput, ToolError> {
+    let failed = |e: std::io::Error| ToolError::Failed(format!("{}: {e}", path.display()));
+    let max_lines = limits.max_lines.max(1);
+    let max_bytes = limits.max_bytes.max(1);
+    let start = input.start_line.unwrap_or(1).max(1);
+    let page_end = start.saturating_add(max_lines - 1);
+    let last_wanted = input.end_line.map_or(page_end, |end| end.min(page_end));
+    let mut sample = Vec::new();
+    std::fs::File::open(path)
+        .map_err(failed)?
+        .take(8192)
+        .read_to_end(&mut sample)
+        .map_err(failed)?;
+    if looks_binary(&sample) {
+        return Ok(cap(binary_placeholder(
+            std::fs::metadata(path).map_or(sample.len(), |m| {
+                usize::try_from(m.len()).unwrap_or(usize::MAX)
+            }),
+        )));
+    }
+    let mut reader = std::io::BufReader::new(std::fs::File::open(path).map_err(failed)?);
+    let mut line = Vec::new();
+    for _ in 1..start {
+        line.clear();
+        if reader.read_until(b'\n', &mut line).map_err(failed)? == 0 {
+            // Past the end of the file: nothing to return, as for any range.
+            return Ok(cap(String::new()));
+        }
+    }
+    let mut page: Vec<u8> = Vec::new();
+    let mut returned = 0usize;
+    let mut cut = false;
+    let mut more = false;
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line).map_err(failed)?;
+        if read == 0 {
+            break;
+        }
+        let number = start + returned;
+        if number > last_wanted {
+            more = true;
+            break;
+        }
+        if page.len() + line.len() > max_bytes {
+            if returned == 0 {
+                // One line passes the whole budget: serve its head so the
+                // read still moves on, at a character boundary.
+                let mut end = max_bytes.min(line.len());
+                while end > 0 && std::str::from_utf8(&line[..end]).is_err() && line.len() > end {
+                    end -= 1;
+                }
+                page.extend_from_slice(&line[..end]);
+                returned = 1;
+                cut = true;
+                more = true;
+            } else {
+                more = true;
+            }
+            break;
+        }
+        page.extend_from_slice(&line);
+        returned += 1;
+    }
+    if returned == 0 {
+        return Ok(cap(String::new()));
+    }
+    let end = start + returned - 1;
+    let text = String::from_utf8(page)
+        .map_err(|e| ToolError::Failed(format!("{}: {e}", path.display())))?;
+    let selected = if input.start_line.is_none() && input.end_line.is_none() && !more {
+        text
+    } else {
+        text.lines().collect::<Vec<_>>().join("\n")
+    };
+    let continuation = if more {
+        let mut next = original_input.clone();
+        next["start_line"] = serde_json::json!(if cut { start + 1 } else { end + 1 });
+        if next.get("end_line").is_some() {
+            next.as_object_mut().map(|object| object.remove("end_line"));
+        }
+        let note = if cut {
+            format!(
+                "\n\n[bounded read] Line {start} is longer than the {max_bytes}-byte read limit; its start is shown (line cut). {}",
+                crate::bounded_read_hint("read_file", &next, max_lines)
+            )
+        } else {
+            format!(
+                "\n\n[bounded read] Returned lines {start}–{end}; more content remains. {}",
+                crate::bounded_read_hint("read_file", &next, max_lines)
+            )
+        };
+        Some(note)
+    } else {
+        None
+    };
+    let touch = if input.start_line.is_none() && input.end_line.is_none() && !more {
+        FileTouch::whole(path, TouchOp::Read)
+    } else {
+        FileTouch::ranged(
+            path,
+            TouchOp::Read,
+            LineRange::new(
+                u32::try_from(start).unwrap_or(u32::MAX),
+                u32::try_from(end).unwrap_or(u32::MAX),
+            ),
+        )
+    };
+    let output = match continuation {
+        Some(note) => selected + &note,
+        None => selected,
+    };
+    Ok(cap(output).touching(touch))
 }
 
 // --- write_file -------------------------------------------------------------

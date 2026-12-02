@@ -159,6 +159,162 @@ async fn implicit_page_past_eof_does_not_claim_an_unseen_range() {
     assert!(result.touches.is_empty());
 }
 
+/// A page deep in a file larger than the byte budget: the read starts at the
+/// requested line, it does not page inside the first `max_bytes` of the file.
+#[tokio::test]
+async fn a_bounded_page_far_into_a_large_file_is_served_from_its_line() {
+    let content: String = (1..=700)
+        .map(|n| {
+            format!(
+                "line {n}
+"
+            )
+        })
+        .collect();
+    assert!(
+        content.len() > 4096,
+        "the file is larger than the byte budget"
+    );
+    let (_dir, ws) = workspace_with(&[("big.txt", content.as_str())]);
+    let mut registry = ToolRegistry::with_builtins();
+    registry.set_work_limits(80, 4096);
+    for input in [
+        json!({"path":"big.txt","start_line":470}),
+        json!({"path":"big.txt","start_line":470,"end_line":549}),
+    ] {
+        let result = dispatch(
+            &registry,
+            "read_file",
+            input.clone(),
+            &ctx(&ws, Interactivity::NonInteractive, true),
+            &bypass_engine(),
+            &ScriptedApprover::always(),
+        )
+        .await;
+        assert!(!result.is_error(), "{input}: {}", result.output);
+        assert!(
+            result.output.contains("line 470"),
+            "{input}: {}",
+            result.output
+        );
+        assert!(
+            result.output.contains("line 549"),
+            "{input}: {}",
+            result.output
+        );
+        assert!(
+            !result.output.contains(
+                "line 550
+"
+            ),
+            "{input}: {}",
+            result.output
+        );
+        assert!(!result.output.contains("line 469"), "{input}");
+    }
+    // The implicit page says where the next one starts.
+    let implicit = dispatch(
+        &registry,
+        "read_file",
+        json!({"path":"big.txt","start_line":470}),
+        &ctx(&ws, Interactivity::NonInteractive, true),
+        &bypass_engine(),
+        &ScriptedApprover::always(),
+    )
+    .await;
+    assert!(
+        implicit
+            .output
+            .contains("[bounded read] Returned lines 470–549"),
+        "{}",
+        implicit.output
+    );
+    assert!(
+        implicit.output.contains("\"start_line\":550"),
+        "{}",
+        implicit.output
+    );
+}
+
+/// An explicit page wider than the read limit is served as far as the limit
+/// reaches, with the continuation, instead of being refused.
+#[tokio::test]
+async fn an_explicit_page_wider_than_the_limit_is_clamped_not_refused() {
+    let content: String = (1..=400)
+        .map(|n| {
+            format!(
+                "line {n}
+"
+            )
+        })
+        .collect();
+    let (_dir, ws) = workspace_with(&[("big.txt", content.as_str())]);
+    let mut registry = ToolRegistry::with_builtins();
+    registry.set_work_limits(80, 12 * 1024);
+    let result = dispatch(
+        &registry,
+        "read_file",
+        json!({"path":"big.txt","start_line":1,"end_line":400}),
+        &ctx(&ws, Interactivity::NonInteractive, true),
+        &bypass_engine(),
+        &ScriptedApprover::always(),
+    )
+    .await;
+    assert!(!result.is_error(), "{}", result.output);
+    assert!(result.output.contains("line 80"), "{}", result.output);
+    assert!(
+        !result.output.contains(
+            "line 81
+"
+        ),
+        "{}",
+        result.output
+    );
+    assert!(
+        result.output.contains("[bounded read] Returned lines 1–80"),
+        "{}",
+        result.output
+    );
+    assert!(
+        result.output.contains("\"start_line\":81"),
+        "{}",
+        result.output
+    );
+}
+
+/// A single line longer than the byte budget is served cut, with a note, so
+/// the read still makes progress.
+#[tokio::test]
+async fn a_line_longer_than_the_byte_budget_is_served_cut() {
+    let long = "x".repeat(10_000);
+    let content = format!(
+        "first
+{long}
+last
+"
+    );
+    let (_dir, ws) = workspace_with(&[("wide.txt", content.as_str())]);
+    let mut registry = ToolRegistry::with_builtins();
+    registry.set_work_limits(80, 1024);
+    let result = dispatch(
+        &registry,
+        "read_file",
+        json!({"path":"wide.txt","start_line":2}),
+        &ctx(&ws, Interactivity::NonInteractive, true),
+        &bypass_engine(),
+        &ScriptedApprover::always(),
+    )
+    .await;
+    assert!(!result.is_error(), "{}", result.output);
+    assert!(result.output.contains("xxxx"), "{}", result.output);
+    assert!(result.output.contains("line cut"), "{}", result.output);
+    assert!(
+        result.output.contains("\"start_line\":3"),
+        "{}",
+        result.output
+    );
+}
+
 fn init_git_repo(dir: &std::path::Path) {
     std::process::Command::new("git")
         .args(["init"])

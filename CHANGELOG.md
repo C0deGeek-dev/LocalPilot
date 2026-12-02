@@ -6,6 +6,12 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **A page deep in a large file can be read under the work limits.** `read_file`
+  read only the first `max_bytes` of a file and paged inside that, so a request
+  for line 470 of a 17 KB file failed with a hint that repeated the same call,
+  and four such refusals ended the turn. It now starts at the requested line,
+  clamps a page wider than the read limit instead of refusing it, and returns a
+  line longer than the byte budget cut with a note. LocalHub#308.
 - After a refused write, a read-only check of the form
   `(Get-Content f | Measure-Object -Line).Lines` is no longer blocked as opaque;
   a method call, subexpression, script block or redirection still is.

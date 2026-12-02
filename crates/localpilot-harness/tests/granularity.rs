@@ -172,12 +172,24 @@ async fn host_refusals_and_reported_failures_do_not_poison_reliability() {
         );
         let mut agent = runtime(dir.path(), provider, profile, None);
         let (_, events) = turn(&mut agent).await;
-        assert!(
-            events.iter().any(|event| matches!(event,
-                RuntimeEvent::ToolFinished { id, is_error: true, .. } if id == "observed"
-            )),
-            "{case}: expected model-visible error: {events:?}"
-        );
+        if matches!(case, "paged" | "range") {
+            // A read past the limit is served as a bounded page, not refused:
+            // it succeeds, names the next page and leaves reliability alone.
+            assert!(
+                events.iter().any(|event| matches!(event,
+                    RuntimeEvent::ToolFinished { id, is_error: false, output, .. }
+                        if id == "observed" && output.contains("[bounded read]")
+                )),
+                "{case}: expected a bounded page: {events:?}"
+            );
+        } else {
+            assert!(
+                events.iter().any(|event| matches!(event,
+                    RuntimeEvent::ToolFinished { id, is_error: true, .. } if id == "observed"
+                )),
+                "{case}: expected model-visible error: {events:?}"
+            );
+        }
         if case == "reported" {
             assert!(
                 events.iter().any(|event| matches!(event,
@@ -316,10 +328,11 @@ async fn whole_file_exception_keeps_byte_and_tightened_line_bounds() {
         }
     });
     let (_, events) = turn(&mut agent).await;
-    assert!(events.iter().any(
-        |e| matches!(e, RuntimeEvent::ToolFinished { id, is_error: true, .. } if id == "long")
-    ));
-    assert_page_hint(&events, "long", "long.txt", 2);
+    // One line longer than the byte budget is served cut with a note, so the
+    // read still makes progress; it is no longer a refusal.
+    assert!(events.iter().any(|e| matches!(e,
+        RuntimeEvent::ToolFinished { id, is_error: false, output, .. }
+            if id == "long" && output.contains("line cut"))));
     assert_next_page(&events, "three", "three.txt", 3, 4);
     assert!(events.iter().any(
         |e| matches!(e, RuntimeEvent::ToolFinished { id, is_error: false, .. } if id == "two")
@@ -416,28 +429,6 @@ async fn implicit_missing_file_reports_authorized_io_error_without_a_paging_hint
     let mut agent = runtime(dir.path(), provider, Profile::ReadOnly, None);
     let (_, events) = turn(&mut agent).await;
     assert!(events.iter().any(|e| matches!(e, RuntimeEvent::ToolFinished { id, is_error: true, output, .. } if id == "missing" && output.contains("missing.txt") && !output.contains("Retry with:") && !output.contains("work envelope"))));
-}
-
-fn assert_page_hint(events: &[RuntimeEvent], id: &str, path: &str, end: u64) {
-    let output = events
-        .iter()
-        .find_map(|event| match event {
-            RuntimeEvent::ToolFinished {
-                id: actual,
-                is_error: true,
-                output,
-                ..
-            } if actual == id => Some(output),
-            _ => None,
-        })
-        .expect("refused read");
-    let call: serde_json::Value =
-        serde_json::from_str(output.split_once("Retry with: ").expect("copyable hint").1)
-            .expect("valid JSON call");
-    assert_eq!(
-        call,
-        json!({"name":"read_file", "arguments":{"path":path, "start_line":1, "end_line":end}})
-    );
 }
 
 #[tokio::test]
@@ -1977,4 +1968,38 @@ async fn repeated_envelope_refusals_end_the_turn() {
         RuntimeEvent::Warning(text) if text.contains("signal=work_envelope_refused"))));
     assert!(!events.iter().any(|e| matches!(e,
         RuntimeEvent::ToolStarted { id, .. } if id == "large-4")));
+}
+
+/// The loop from a real session: a model reading the tail of a large file asked
+/// for a page wider than the read limit, was refused with a hint that repeated
+/// its own call, and the turn ended after four refusals. Wide reads are served
+/// as bounded pages now, so none of them is a refusal.
+#[tokio::test]
+async fn wide_reads_deep_in_a_large_file_are_served_and_never_end_the_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let content: String = (1..=700).map(|n| format!("line {n}\n")).collect();
+    std::fs::write(dir.path().join("big.txt"), content).unwrap();
+    let mut provider = FakeProvider::new();
+    for attempt in 0..6 {
+        provider = provider.tool_call(
+            &format!("wide-{attempt}"),
+            "read_file",
+            json!({"path":"big.txt", "start_line":470, "end_line":470 + 400 + attempt}),
+        );
+    }
+    let provider = Arc::new(provider.text("read the tail"));
+    let mut agent = runtime(dir.path(), provider, Profile::ReadOnly, None);
+    let (stop, events) = turn(&mut agent).await;
+    assert_eq!(stop, StopReason::Done, "{events:?}");
+    for attempt in 0..6 {
+        let id = format!("wide-{attempt}");
+        assert!(
+            events.iter().any(|e| matches!(e,
+                RuntimeEvent::ToolFinished { id: actual, is_error: false, output, .. }
+                    if *actual == id && output.contains("line 470") && output.contains("[bounded read]"))),
+            "{id}: {events:?}"
+        );
+    }
+    assert!(!events.iter().any(|e| matches!(e,
+        RuntimeEvent::Warning(text) if text.contains("signal=work_envelope_refused"))));
 }
