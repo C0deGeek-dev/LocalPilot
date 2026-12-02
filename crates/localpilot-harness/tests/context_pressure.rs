@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use localpilot_config::GranularityConfig;
-use localpilot_core::TokenUsage;
+use localpilot_core::{Role, TokenUsage};
 use localpilot_harness::{RuntimeEvent, SessionConfig, SessionRuntime, StopReason};
 use localpilot_llm::{FakeProvider, ModelEvent, ReasoningReplay};
 use localpilot_recovery::{RecoveryBudget, RecoveryEngine};
@@ -137,4 +137,41 @@ async fn before_any_report_the_estimate_is_used() {
     assert_eq!(limit, LIMIT);
     assert!(used < LIMIT / 10, "a new session is mostly empty: {used}");
     assert!(!agent.work_profile().unwrap().constrained_context);
+}
+
+/// Four exchanges whose weight is almost all reasoning, in a context that holds
+/// the text many times over but not the reasoning.
+async fn compacted_after_long_thinking(replay: ReasoningReplay) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(
+        FakeProvider::new()
+            .replaying_reasoning(replay)
+            .script(reply(80_000, 5_000))
+            .script(reply(80_000, 5_000))
+            .script(reply(80_000, 5_000))
+            .script(reply(80_000, 5_000)),
+    );
+    let mut agent = runtime(dir.path(), provider.clone());
+    // The fourth request carries three earlier replies: 240k by full estimate.
+    for _ in 0..4 {
+        one_turn(&mut agent).await;
+    }
+    let last = provider.requests().pop().unwrap();
+    // Whether an earlier exchange is gone from the request the model was handed.
+    let replies = last
+        .messages
+        .iter()
+        .filter(|message| message.role == Role::Assistant)
+        .count();
+    replies < 3
+}
+
+#[tokio::test]
+async fn reasoning_the_provider_never_receives_does_not_compact_history_away() {
+    assert!(!compacted_after_long_thinking(ReasoningReplay::SignedOnly).await);
+}
+
+#[tokio::test]
+async fn reasoning_a_provider_does_send_still_forces_compaction() {
+    assert!(compacted_after_long_thinking(ReasoningReplay::Always).await);
 }

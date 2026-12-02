@@ -12,6 +12,9 @@ is SemVer-stable; the configuration schema stability policy is in
   of the previous model, so the gauge and compaction used the wrong window. The
   budget is now resolved again for the new target, also after
   `/localbox adopt`. LocalHub#308.
+- **Reasoning nobody sends no longer compacts history away.** The compactor and
+  the per-request context figure counted every reasoning block. Both now count
+  only what the active provider replays. LocalHub#308.
 - **The work envelope no longer narrows because of reasoning nobody sends.**
   Context pressure was estimated from every stored message, including a local
   model's reasoning blocks, which an Anthropic-style provider drops from the
@@ -20,8 +23,7 @@ is SemVer-stable; the configuration schema stability policy is in
   small tier (300 changed lines, 600 new-file lines, 80 read lines). The
   pressure is now the provider's reported prompt size plus an estimate of what
   came after, and providers declare which reasoning they replay
-  (`ModelProvider::replays_reasoning`). The compactor's estimate is unchanged.
-  LocalHub#308.
+  (`ModelProvider::replays_reasoning`). LocalHub#308.
 - **A page deep in a large file can be read under the work limits.** `read_file`
   read only the first `max_bytes` of a file and paged inside that, so a request
   for line 470 of a 17 KB file failed with a hint that repeated the same call,

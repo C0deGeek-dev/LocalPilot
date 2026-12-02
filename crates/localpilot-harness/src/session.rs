@@ -3705,7 +3705,7 @@ impl SessionRuntime {
         let (result, _) = self.compacted_history(tools_reserve, &cancel).await;
         let context_used = self
             .prompt_token_calibration
-            .calibrated_estimate(estimate_tokens(&result.messages) + tools_reserve);
+            .calibrated_estimate(self.replayed_estimate(&result.messages) + tools_reserve);
         let fallback_reason = result.metadata.fallback_reason.clone();
         let (requested_mode, used_mode) =
             (result.metadata.requested_mode, result.metadata.used_mode);
@@ -3761,7 +3761,7 @@ impl SessionRuntime {
         }
         let context_used = self
             .prompt_token_calibration
-            .calibrated_estimate(estimate_tokens(&result.messages) + tools_reserve);
+            .calibrated_estimate(self.replayed_estimate(&result.messages) + tools_reserve);
         let fallback_reason = result.metadata.fallback_reason.clone();
         let (requested_mode, used_mode) =
             (result.metadata.requested_mode, result.metadata.used_mode);
@@ -3799,10 +3799,16 @@ impl SessionRuntime {
         }
         (
             self.prompt_token_calibration.calibrated_estimate(
-                estimate_tokens(&self.messages) + self.advertised_tool_estimate(),
+                self.replayed_estimate(&self.messages) + self.advertised_tool_estimate(),
             ),
             limit,
         )
+    }
+
+    /// The estimate of `messages` as the active provider carries them: without
+    /// the reasoning it never sends back.
+    fn replayed_estimate(&self, messages: &[Message]) -> usize {
+        estimate_replayed_tokens(messages, self.provider.replays_reasoning())
     }
 
     /// Estimated prompt cost of the tool specs the next request advertises:
@@ -4571,7 +4577,7 @@ impl SessionRuntime {
     /// Returns `Some((dropped_exchanges, context_used))` when a compaction
     /// actually happened, so the caller can surface a single runtime event.
     async fn shrink_for_overflow(&mut self, cancel: &CancellationToken) -> Option<(usize, usize)> {
-        let target = (estimate_tokens(&self.messages) / 2).max(FORCE_COMPACT_FLOOR);
+        let target = (self.replayed_estimate(&self.messages) / 2).max(FORCE_COMPACT_FLOOR);
         let result = self.compact_candidate(target, cancel).await;
         if result.compacted {
             if let Some(summary) = result.summary.clone() {
@@ -4580,7 +4586,7 @@ impl SessionRuntime {
             self.record_compaction_attempt("overflow_retry", &result.metadata);
             let dropped_exchanges = result.metadata.dropped_exchanges;
             let context_used = self.prompt_token_calibration.calibrated_estimate(
-                estimate_tokens(&result.messages) + self.advertised_tool_estimate(),
+                self.replayed_estimate(&result.messages) + self.advertised_tool_estimate(),
             );
             self.messages = result.messages;
             self.history_generation += 1;
@@ -4923,7 +4929,11 @@ impl SessionRuntime {
         token_limit: usize,
         cancel: &CancellationToken,
     ) -> CompactionResult {
-        let plan = compact_plan(self.messages.clone(), token_limit);
+        let plan = compact_plan(
+            self.messages.clone(),
+            token_limit,
+            self.provider.replays_reasoning(),
+        );
         let mut result = plan.result;
         result.metadata.requested_mode = self.config.compaction_mode;
         if !result.compacted {
@@ -4947,7 +4957,13 @@ impl SessionRuntime {
             )
             .await
         {
-            Ok(smart) => apply_smart_digest(result, &plan.dropped, smart, token_limit),
+            Ok(smart) => apply_smart_digest(
+                result,
+                &plan.dropped,
+                smart,
+                token_limit,
+                self.provider.replays_reasoning(),
+            ),
             Err(reason) => {
                 result.metadata.used_mode = CompactionMode::Deterministic;
                 result.metadata.fallback_reason = Some(reason.as_str().to_string());
@@ -5301,9 +5317,9 @@ impl SessionRuntime {
             if newly_compacted {
                 let _ = events.send(RuntimeEvent::Compacted {
                     dropped_exchanges: compacted.metadata.dropped_exchanges,
-                    context_used: self
-                        .prompt_token_calibration
-                        .calibrated_estimate(estimate_tokens(&compacted.messages) + tools_reserve),
+                    context_used: self.prompt_token_calibration.calibrated_estimate(
+                        self.replayed_estimate(&compacted.messages) + tools_reserve,
+                    ),
                     limit: self.config.context_token_limit,
                 });
             }
@@ -5325,7 +5341,7 @@ impl SessionRuntime {
             // Estimate after the image trim, so the calibrated total describes
             // the request actually sent rather than the images the recovery rung
             // just dropped.
-            let request_estimate = estimate_tokens(&request_messages) + tools_reserve;
+            let request_estimate = self.replayed_estimate(&request_messages) + tools_reserve;
             let request_stored_messages = self.messages.len();
             let used = self
                 .prompt_token_calibration

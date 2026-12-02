@@ -44,8 +44,8 @@ pub fn estimate_tool_spec_tokens(tools: &[localpilot_llm::ToolSpec]) -> usize {
 
 /// The same estimate over what a provider carries in its next request:
 /// reasoning that the provider does not send back is left out, because it takes
-/// no room in the prompt. [`estimate_tokens`] stays the conservative count for
-/// the compactor, which does not know which provider will carry the messages.
+/// no room in the prompt. [`estimate_tokens`] counts everything, for callers
+/// that do not know which provider will carry the messages.
 #[must_use]
 pub fn estimate_replayed_tokens(messages: &[Message], replay: ReasoningReplay) -> usize {
     messages
@@ -133,7 +133,7 @@ pub enum CompactionMode {
 /// task state visible without asking another model to summarize.
 #[must_use]
 pub fn compact_with_summary(messages: Vec<Message>, token_limit: usize) -> CompactionResult {
-    compact_plan(messages, token_limit).result
+    compact_plan(messages, token_limit, ReasoningReplay::Always).result
 }
 
 /// The full compaction plan: the deterministic [`CompactionResult`] plus the raw
@@ -152,8 +152,15 @@ pub(crate) struct CompactionPlan {
     pub carried: Vec<String>,
 }
 
-pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> CompactionPlan {
-    if estimate_tokens(&messages) <= token_limit {
+pub(crate) fn compact_plan(
+    messages: Vec<Message>,
+    token_limit: usize,
+    replay: ReasoningReplay,
+) -> CompactionPlan {
+    // Measured as the provider will carry it, so reasoning it never receives
+    // cannot push older exchanges out of a context that still has room.
+    let measure = |messages: &[Message]| estimate_replayed_tokens(messages, replay);
+    if measure(&messages) <= token_limit {
         let kept_messages = messages.len();
         return CompactionPlan {
             result: CompactionResult {
@@ -227,7 +234,7 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
             .cloned()
             .chain(exchanges.iter().flatten().cloned())
             .collect();
-        if estimate_tokens(&candidate) <= token_limit {
+        if measure(&candidate) <= token_limit {
             break;
         }
         dropped.push(exchanges.remove(0));
@@ -239,7 +246,7 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
     // removing whole oldest exchanges before considering the summary. Removing
     // individual messages here can strand a tool_result without its tool_use.
     while exchanges.len() > 1
-        && estimate_tokens(&build_messages(&system, summary.as_ref(), &exchanges)) > token_limit
+        && measure(&build_messages(&system, summary.as_ref(), &exchanges)) > token_limit
     {
         dropped.push(exchanges.remove(0));
         summary = fold_carried(&carried, structured_summary(&dropped));
@@ -251,11 +258,15 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
     // sub-turn boundary so no tool_result is ever orphaned and the kept history
     // still begins at the user turn.
     if exchanges.len() == 1
-        && estimate_tokens(&build_messages(&system, summary.as_ref(), &exchanges)) > token_limit
+        && measure(&build_messages(&system, summary.as_ref(), &exchanges)) > token_limit
     {
-        if let Some((prefix, suffix)) =
-            split_oversized_exchange(&system, summary.as_ref(), &exchanges[0], token_limit)
-        {
+        if let Some((prefix, suffix)) = split_oversized_exchange(
+            &system,
+            summary.as_ref(),
+            &exchanges[0],
+            token_limit,
+            replay,
+        ) {
             dropped.push(prefix);
             exchanges[0] = suffix;
             summary = fold_carried(&carried, structured_summary(&dropped));
@@ -263,18 +274,18 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
     }
 
     let mut out = build_messages(&system, summary.as_ref(), &exchanges);
-    if estimate_tokens(&out) > token_limit && !dropped.is_empty() {
+    if measure(&out) > token_limit && !dropped.is_empty() {
         for (max_exchanges, max_user_chars) in [(4, 60), (2, 60), (1, 60), (1, 30)] {
             summary = fold_carried(
                 &carried,
                 structured_summary_with(&dropped, max_exchanges, max_user_chars),
             );
             out = build_messages(&system, summary.as_ref(), &exchanges);
-            if estimate_tokens(&out) <= token_limit {
+            if measure(&out) <= token_limit {
                 break;
             }
         }
-        if estimate_tokens(&out) > token_limit {
+        if measure(&out) > token_limit {
             summary = None;
             out = build_messages(&system, None, &exchanges);
         }
@@ -284,8 +295,8 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
     // typically one huge tool result) can still exceed the limit. Truncate
     // tool-result outputs, oldest first, rather than giving up over budget.
     // Truncating only outputs never separates a tool_use from its result.
-    let truncated_tool_results = if estimate_tokens(&out) > token_limit {
-        truncate_oldest_tool_results(&mut out, token_limit)
+    let truncated_tool_results = if measure(&out) > token_limit {
+        truncate_oldest_tool_results(&mut out, token_limit, replay)
     } else {
         0
     };
@@ -299,17 +310,18 @@ pub(crate) fn compact_plan(messages: Vec<Message>, token_limit: usize) -> Compac
         &out,
         token_limit,
         truncated_tool_results,
+        replay,
     );
     // Put the finalized digest into the conversation the model actually sees —
     // not only the event log. `out` currently carries the placeholder bullets;
     // replace them with the richer digest, shrunk to fit rather than exceeding
     // the budget. This mirrors the smart path's `swap_summary` cutover; the full
     // digest still travels to `result.summary` (and the event log) below.
-    inject_digest(&mut out, &digest, token_limit);
+    inject_digest(&mut out, &digest, token_limit, replay);
     // inject_digest changed `out`, so the digest persisted to result.summary and
     // the event log must describe the projection actually sent, not the
     // pre-injection placeholder it was budgeted against.
-    let final_tokens = estimate_tokens(&out);
+    let final_tokens = measure(&out);
     digest.budget.estimated_tokens = final_tokens;
     digest.budget.truncation_reason =
         (final_tokens >= token_limit).then(|| "context budget pressure".to_string());
@@ -347,6 +359,7 @@ pub(crate) fn apply_smart_digest(
     dropped: &[Vec<Message>],
     mut smart: StructuredSummary,
     token_limit: usize,
+    replay: ReasoningReplay,
 ) -> CompactionResult {
     let Some(swapped) = swap_summary(&result.messages, &smart) else {
         result.metadata.used_mode = CompactionMode::Deterministic;
@@ -354,7 +367,7 @@ pub(crate) fn apply_smart_digest(
             Some("deterministic summary was dropped; smart digest not applied".to_string());
         return result;
     };
-    let estimated = estimate_tokens(&swapped);
+    let estimated = estimate_replayed_tokens(&swapped, replay);
     if estimated > token_limit {
         result.metadata.used_mode = CompactionMode::Deterministic;
         result.metadata.fallback_reason = Some("smart summary exceeded budget".to_string());
@@ -410,7 +423,12 @@ fn is_summary_message(message: &Message) -> bool {
 /// message to replace (it was dropped under budget pressure) — the placeholder
 /// bullets are left untouched, an acceptable last rung already within budget.
 /// Never leaves the projection over budget.
-fn inject_digest(messages: &mut Vec<Message>, digest: &StructuredSummary, token_limit: usize) {
+fn inject_digest(
+    messages: &mut Vec<Message>,
+    digest: &StructuredSummary,
+    token_limit: usize,
+    replay: ReasoningReplay,
+) {
     let prioritized = prioritized_entries(digest);
     let candidates = if prioritized.is_empty() {
         digest.entries.clone()
@@ -424,7 +442,7 @@ fn inject_digest(messages: &mut Vec<Message>, digest: &StructuredSummary, token_
             candidates.iter().take(count).cloned().collect(),
         );
         if let Some(swapped) = swap_summary(messages, &trimmed) {
-            if estimate_tokens(&swapped) <= token_limit {
+            if estimate_replayed_tokens(&swapped, replay) <= token_limit {
                 *messages = swapped;
                 return;
             }
@@ -479,6 +497,7 @@ fn split_oversized_exchange(
     summary: Option<&StructuredSummary>,
     exchange: &[Message],
     token_limit: usize,
+    replay: ReasoningReplay,
 ) -> Option<(Vec<Message>, Vec<Message>)> {
     if exchange.first().map(|message| message.role) != Some(Role::User) {
         return None;
@@ -501,7 +520,7 @@ fn split_oversized_exchange(
             .chain(exchange[cut..].iter().cloned())
             .collect();
         let candidate = build_messages(system, summary, std::slice::from_ref(&suffix));
-        if estimate_tokens(&candidate) <= token_limit {
+        if estimate_replayed_tokens(&candidate, replay) <= token_limit {
             return Some((exchange[anchor_len..cut].to_vec(), suffix));
         }
     }
@@ -512,10 +531,14 @@ fn split_oversized_exchange(
 /// conversation fits (or every output is already truncated). The pairing
 /// invariant is untouched: only the *content* of results shrinks, never their
 /// presence.
-fn truncate_oldest_tool_results(messages: &mut [Message], token_limit: usize) -> usize {
+fn truncate_oldest_tool_results(
+    messages: &mut [Message],
+    token_limit: usize,
+    replay: ReasoningReplay,
+) -> usize {
     let mut truncated = 0;
     for index in 0..messages.len() {
-        if estimate_tokens(messages) <= token_limit {
+        if estimate_replayed_tokens(messages, replay) <= token_limit {
             return truncated;
         }
         for block in &mut messages[index].content {
@@ -595,6 +618,7 @@ fn finalize_summary(
     output: &[Message],
     token_limit: usize,
     truncated_tool_results: usize,
+    replay: ReasoningReplay,
 ) -> StructuredSummary {
     let mut summary = summary.unwrap_or_else(|| {
         StructuredSummary::new(
@@ -626,12 +650,12 @@ fn finalize_summary(
     }
     summary.sources = digest.sources;
     summary.budget = SummaryBudget {
-        estimated_tokens: estimate_tokens(output),
+        estimated_tokens: estimate_replayed_tokens(output, replay),
         original_messages: dropped.iter().map(Vec::len).sum::<usize>() + output.len(),
         kept_messages: output.len(),
         dropped_messages: dropped.iter().map(Vec::len).sum(),
         truncated_tool_results,
-        truncation_reason: (estimate_tokens(output) >= token_limit)
+        truncation_reason: (estimate_replayed_tokens(output, replay) >= token_limit)
             .then(|| "context budget pressure".to_string()),
     };
     summary
@@ -1655,7 +1679,7 @@ mod tests {
         ]);
         // Fits a reduced semantic digest, not the full one.
         let limit = 45;
-        inject_digest(&mut messages, &digest, limit);
+        inject_digest(&mut messages, &digest, limit, ReasoningReplay::Always);
         let injected = messages
             .iter()
             .filter_map(first_text)
@@ -1814,7 +1838,7 @@ mod tests {
             vec!["goal: ship smart compaction".to_string()],
         );
         let dropped: Vec<Vec<Message>> = vec![vec![user("dropped")]];
-        let out = apply_smart_digest(result, &dropped, smart, 200);
+        let out = apply_smart_digest(result, &dropped, smart, 200, ReasoningReplay::Always);
 
         assert_eq!(out.metadata.used_mode, CompactionMode::SmartWithFallback);
         assert!(out.metadata.fallback_reason.is_none());
@@ -1835,7 +1859,7 @@ mod tests {
             vec!["goal: ".to_string() + &"y".repeat(4_000)],
         );
         let dropped: Vec<Vec<Message>> = vec![vec![user("dropped")]];
-        let out = apply_smart_digest(result, &dropped, huge, 200);
+        let out = apply_smart_digest(result, &dropped, huge, 200, ReasoningReplay::Always);
 
         assert_eq!(out.metadata.used_mode, CompactionMode::Deterministic);
         assert_eq!(

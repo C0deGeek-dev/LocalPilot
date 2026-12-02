@@ -3620,6 +3620,9 @@ message, and the request went out without it.
   resolved before compaction (a broker reveal counts; an answer-only turn
   advertises none). Compaction reserves the specs out of the history budget;
   the gauge, compaction events and calibration all use the complete estimate.
+  **2026-12-02 clarification:** "messages" means what the active provider
+  carries. Reasoning it does not replay takes no room in the prompt and is
+  left out of the estimate, including the one the compactor trims against.
 - After compaction and before dispatch, the projected request must still
   contain every instruction admitted this turn — the input and each injected
   steering message. Otherwise the turn stops before sending, with the
