@@ -1312,7 +1312,11 @@ budgets, cancellation and required verification. The sizing-only baseline
 requirement and opaque retry block apply only with sizing enabled.
 
 After a bounded write exceeds these limits, the runtime refuses model-requested
-shell commands and background starts for that unit. Use bounded reads and a
+shell commands and background starts for that unit, except a command it can
+show only reads: a pipeline of read-only cmdlets, optionally with a property
+read from a parenthesised pipeline, as in
+`(Get-Content f | Measure-Object -Line).Lines`. A method call, a subexpression, a
+script block or a redirection keeps a command blocked. Use bounded reads and a
 smaller exact edit; a successful bounded write restores process access, and a
 fresh unit resets the restriction. Background listing, logs and stop actions,
 and host-owned automatic verification remain available under their permissions.

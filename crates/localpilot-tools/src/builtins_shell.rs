@@ -399,7 +399,10 @@ pub fn shell_call_is_read_only(input: &Value) -> bool {
         .ok()
         .and_then(|input| normalize_run_shell_input(input).ok())
         .is_some_and(|normalized| {
-            crate::command_paths::is_read_only_execution(&normalized.execution)
+            // Also a `( read-only pipeline ).Property` read, which the effect
+            // classifier leaves opaque: this check only decides what the work
+            // envelope still lets through after a refused write.
+            crate::command_paths::is_read_only_with_property_reads(&normalized.execution)
         })
 }
 
@@ -957,6 +960,25 @@ mod tests {
     use super::*;
     use localpilot_sandbox::{Interactivity, Workspace};
     use serde_json::json;
+
+    #[test]
+    fn a_property_read_check_after_a_refused_write_counts_as_read_only() {
+        let check = json!({
+            "command": "(Get-Content index.html | Measure-Object -Line).Lines; Get-Content index.html -Tail 5"
+        });
+        assert!(shell_call_is_read_only(&check));
+        // A group that could change something is still not provably read-only.
+        for command in [
+            "(Get-Content index.html).Delete()",
+            "(Get-Content index.html | ForEach-Object { Remove-Item $_ }).Lines",
+            "(Get-Content index.html).Lines; Set-Content index.html x",
+        ] {
+            assert!(
+                !shell_call_is_read_only(&json!({ "command": command })),
+                "{command}"
+            );
+        }
+    }
 
     fn effects_of(value: Value) -> Vec<Effect> {
         let dir = tempfile::tempdir().unwrap();

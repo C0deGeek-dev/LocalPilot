@@ -180,6 +180,119 @@ pub(crate) fn is_read_only_execution(execution: &RunShellExecution) -> bool {
     }
 }
 
+/// Whether a `run_shell` call only reads, also counting a parenthesised
+/// read-only pipeline whose result has a property read from it:
+/// `(Get-Content f | Measure-Object -Line).Lines`.
+pub(crate) fn is_read_only_with_property_reads(execution: &RunShellExecution) -> bool {
+    if is_read_only_execution(execution) {
+        return true;
+    }
+    let RunShellExecution::Shell { command } = execution else {
+        return false;
+    };
+    let Some(parts) = split_top_level(command, ';') else {
+        return false;
+    };
+    let mut any = false;
+    for part in parts
+        .iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+    {
+        any = true;
+        let proven = if part.starts_with('(') {
+            grouped_property_read(part)
+        } else {
+            is_read_only_execution(&RunShellExecution::Shell {
+                command: part.to_string(),
+            })
+        };
+        if !proven {
+            return false;
+        }
+    }
+    any
+}
+
+/// `(<read-only pipeline>).Name[.Name…]`: one group, no nesting and no `;`
+/// inside it, and after it only plain property names. A method call, a
+/// subexpression, a script block or a redirection leaves the group opaque, so
+/// the check stays as strict as for any other command.
+fn grouped_property_read(part: &str) -> bool {
+    let mut quote: Option<char> = None;
+    let mut depth = 0usize;
+    let mut close = None;
+    for (index, ch) in part.char_indices() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(ch),
+            (None, '(') => {
+                depth += 1;
+                if depth > 1 {
+                    return false;
+                }
+            }
+            (None, ')') => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    close = Some(index);
+                    break;
+                }
+            }
+            (None, ';') => return false,
+            _ => {}
+        }
+    }
+    let Some(close) = close else {
+        return false;
+    };
+    let (inner, rest) = (&part[1..close], &part[close + 1..]);
+    let names = rest.strip_prefix('.');
+    let plain_properties = names.is_some_and(|names| {
+        !names.is_empty()
+            && names.split('.').all(|name| {
+                let mut chars = name.chars();
+                chars
+                    .next()
+                    .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+    });
+    plain_properties
+        && is_read_only_execution(&RunShellExecution::Shell {
+            command: inner.to_string(),
+        })
+}
+
+/// Split `command` at `separator` outside quotes and parentheses. `None` when
+/// a quote or a parenthesis is left open.
+fn split_top_level(command: &str, separator: char) -> Option<Vec<String>> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0usize;
+    for ch in command.chars() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '\'' | '"') => quote = Some(ch),
+            (None, '(') => depth += 1,
+            (None, ')') => depth = depth.checked_sub(1)?,
+            (None, c) if c == separator && depth == 0 => {
+                parts.push(std::mem::take(&mut current));
+                continue;
+            }
+            _ => {}
+        }
+        current.push(ch);
+    }
+    if quote.is_some() || depth != 0 {
+        return None;
+    }
+    parts.push(current);
+    Some(parts)
+}
+
 fn is_read_only_command(program: &str, args: &[String]) -> bool {
     let stem = program_stem(program);
     if is_output_filter(&stem) {
@@ -924,6 +1037,62 @@ mod chain_tests {
         RunShellExecution::Shell {
             command: command.to_string(),
         }
+    }
+
+    #[test]
+    fn a_property_read_from_a_read_only_pipeline_is_read_only() {
+        for command in [
+            // The command a model wrote to check a file after a refused write.
+            "(Get-Content index.html | Measure-Object -Line).Lines; Get-Content index.html -Tail 5",
+            "(Get-Content index.html | Measure-Object -Line).Lines",
+            "(Get-ChildItem -File).Count",
+            "(Get-Content a.txt).Length ; (Get-Content b.txt).Length",
+            "(Get-Content 'my file.txt' | Measure-Object -Line).Lines",
+            // A group needs no wrapper to stay what it was.
+            "Get-Content index.html | Measure-Object -Line",
+        ] {
+            assert!(
+                is_read_only_with_property_reads(&shell(command)),
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_group_that_can_do_more_than_read_stays_blocked() {
+        for command in [
+            "(Get-Content f).Delete()",
+            "(Get-Content f).Lines()",
+            "(Get-Content f).Lines > out.txt",
+            "(Get-Content f).Lines x",
+            "(Get-Content f).Lines; Remove-Item f",
+            "$(Get-Content f).Lines",
+            "(Get-Content f | ForEach-Object { Remove-Item $_ }).Lines",
+            "((Get-Content f)).Lines",
+            "(Get-Content a; Remove-Item b).Lines",
+            "(Remove-Item f).Length",
+            "(Set-Content f x).Length",
+            "(Get-Content f | Out-File g).Lines",
+            "(Get-Content f)",
+            "(Get-Content f).",
+            "(Get-Content f).Lines.ToString()",
+            "(Get-Content f
+).Lines",
+        ] {
+            assert!(
+                !is_read_only_with_property_reads(&shell(command)),
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn permission_classification_is_not_widened_by_property_reads() {
+        // The grouped form is only for the work envelope's own check; the
+        // classifier that gates a command's effects still treats it as opaque.
+        assert!(!is_read_only_execution(&shell(
+            "(Get-Content index.html | Measure-Object -Line).Lines"
+        )));
     }
 
     #[test]

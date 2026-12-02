@@ -6,6 +6,10 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- After a refused write, a read-only check of the form
+  `(Get-Content f | Measure-Object -Line).Lines` is no longer blocked as opaque;
+  a method call, subexpression, script block or redirection still is.
+  Permission classification is unchanged. LocalHub#308.
 - A device that attaches while a turn is still thinking sees the prompt the
   turn is answering, and the running turn's reasoning so far in a new optional
   snapshot field `turn_reasoning`. Before, the prompt appeared only after the
