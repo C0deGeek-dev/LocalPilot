@@ -30,7 +30,7 @@ pub use localpilot_llm_core::error::{ProviderError, QuotaInfo};
 pub use localpilot_llm_core::event::{ModelEvent, ModelEventStream};
 pub use localpilot_llm_core::provider::{
     AuthRequirement, Capabilities, InputBlockKind, ModelProvider, ProviderDeclaration,
-    ReasoningShape, SourceType, ToolCallShape,
+    ReasoningReplay, ReasoningShape, SourceType, ToolCallShape,
 };
 pub use localpilot_llm_core::request::{
     constraint_for, ModelRequest, ReasoningEffort, ReasoningEffortHandle, ToolSpec,

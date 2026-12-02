@@ -12,6 +12,7 @@ use localpilot_core::{
     ContentBlock, Message, Role, StructuredSummary, SummaryBudget, SummarySection,
     SummarySectionKind, SummarySource, SummarySourceKind,
 };
+use localpilot_llm::ReasoningReplay;
 
 /// Title line for a compaction summary. Shared shape with harness branch
 /// summaries via [`StructuredSummary`].
@@ -41,12 +42,36 @@ pub fn estimate_tool_spec_tokens(tools: &[localpilot_llm::ToolSpec]) -> usize {
         / 4
 }
 
+/// The same estimate over what a provider carries in its next request:
+/// reasoning that the provider does not send back is left out, because it takes
+/// no room in the prompt. [`estimate_tokens`] stays the conservative count for
+/// the compactor, which does not know which provider will carry the messages.
+#[must_use]
+pub fn estimate_replayed_tokens(messages: &[Message], replay: ReasoningReplay) -> usize {
+    messages
+        .iter()
+        .map(|message| message_chars_replayed(message, replay))
+        .sum::<usize>()
+        / 4
+}
+
 fn message_chars(message: &Message) -> usize {
+    message_chars_replayed(message, ReasoningReplay::Always)
+}
+
+fn message_chars_replayed(message: &Message, replay: ReasoningReplay) -> usize {
     message
         .content
         .iter()
         .map(|block| match block {
-            ContentBlock::Text { text } | ContentBlock::Reasoning { text, .. } => text.len(),
+            ContentBlock::Reasoning {
+                text, signature, ..
+            } => match replay {
+                ReasoningReplay::Never => 0,
+                ReasoningReplay::SignedOnly if signature.is_none() => 0,
+                ReasoningReplay::SignedOnly | ReasoningReplay::Always => text.len(),
+            },
+            ContentBlock::Text { text } => text.len(),
             ContentBlock::ToolUse(call) => call.name.len() + call.input.to_string().len(),
             ContentBlock::ToolResult(result) => {
                 result.output.len() + result.image.as_ref().map_or(0, |image| image.data.len())

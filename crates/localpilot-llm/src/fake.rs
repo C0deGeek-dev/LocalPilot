@@ -34,6 +34,8 @@ pub struct FakeProvider {
     /// Wait this long before each scripted event, like a model that streams
     /// at a known pace (timing tests); `None` replays at once.
     pacing: Option<std::time::Duration>,
+    /// Which reasoning blocks this fake says its requests carry.
+    reasoning_replay: localpilot_llm_core::provider::ReasoningReplay,
 }
 
 impl FakeProvider {
@@ -48,7 +50,19 @@ impl FakeProvider {
             refuse_constraints: false,
             constraint_refused: std::sync::atomic::AtomicBool::new(false),
             pacing: None,
+            reasoning_replay: localpilot_llm_core::provider::ReasoningReplay::Always,
         }
+    }
+
+    /// Declare which reasoning blocks a request carries, for tests of what the
+    /// context estimate counts.
+    #[must_use]
+    pub fn replaying_reasoning(
+        mut self,
+        replay: localpilot_llm_core::provider::ReasoningReplay,
+    ) -> Self {
+        self.reasoning_replay = replay;
+        self
     }
 
     /// Wait `gap` before each scripted event, so a test can tell what arrives
@@ -182,6 +196,10 @@ impl ModelProvider for FakeProvider {
     fn constraint_refused(&self) -> bool {
         self.constraint_refused
             .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn replays_reasoning(&self) -> localpilot_llm_core::provider::ReasoningReplay {
+        self.reasoning_replay
     }
 
     async fn stream(&self, request: ModelRequest) -> Result<ModelEventStream, ProviderError> {

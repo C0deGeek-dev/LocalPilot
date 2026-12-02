@@ -27,7 +27,7 @@ use localpilot_llm_core::event::{InlineThinkingFilter, ModelEvent, ModelEventStr
 use localpilot_llm_core::headers::{parse_compact_duration, parse_retry_after};
 use localpilot_llm_core::provider::{
     AuthRequirement, Capabilities, InputBlockKind, ModelProvider, ProviderDeclaration,
-    ReasoningShape, SourceType, ToolCallShape,
+    ReasoningReplay, ReasoningShape, SourceType, ToolCallShape,
 };
 use localpilot_llm_core::request::{ModelRequest, ToolSpec};
 
@@ -450,6 +450,16 @@ fn reqwest_client() -> reqwest::Client {
 impl ModelProvider for OpenAiProvider {
     fn declaration(&self) -> &ProviderDeclaration {
         &self.declaration
+    }
+
+    /// Reasoning goes back as `reasoning_content` only when the provider
+    /// round-trips it (`translate_messages`); otherwise no block is sent.
+    fn replays_reasoning(&self) -> ReasoningReplay {
+        if self.round_trips_reasoning() {
+            ReasoningReplay::Always
+        } else {
+            ReasoningReplay::Never
+        }
     }
 
     fn constraint_refused(&self) -> bool {
@@ -1440,6 +1450,46 @@ mod tests {
             Ok(ModelEvent::ProviderWarning { message })
                 if message.contains("legacy function_call")
         )));
+    }
+
+    /// The declared replay rule is the rule the request body follows, for the
+    /// default of a local server and for the option that overrides it.
+    #[test]
+    fn the_declared_reasoning_replay_matches_the_request_body() {
+        use localpilot_core::{ContentBlock, Message, Role};
+        use localpilot_llm_core::provider::ReasoningReplay;
+        let message = Message::new(
+            Role::Assistant,
+            vec![ContentBlock::Reasoning {
+                text: "thought text".to_string(),
+                signature: None,
+                provider_metadata: None,
+            }],
+        );
+        let local = OpenAiProvider::new(
+            "local",
+            "Local",
+            SourceType::LocalServer,
+            "http://localhost:1234/v1",
+            None,
+        );
+        assert_eq!(local.replays_reasoning(), ReasoningReplay::Always);
+        assert!(local
+            .build_body(&ModelRequest::new("m", vec![message.clone()]))
+            .to_string()
+            .contains("thought text"));
+        let hosted = OpenAiProvider::new(
+            "openai",
+            "OpenAI",
+            SourceType::OfficialApi,
+            "https://api.openai.com/v1",
+            None,
+        );
+        assert_eq!(hosted.replays_reasoning(), ReasoningReplay::Never);
+        assert!(!hosted
+            .build_body(&ModelRequest::new("m", vec![message]))
+            .to_string()
+            .contains("thought text"));
     }
 
     #[test]

@@ -25,7 +25,7 @@ use localpilot_llm_core::event::{InlineThinkingFilter, ModelEvent, ModelEventStr
 use localpilot_llm_core::headers::{parse_retry_after, parse_rfc3339_epoch};
 use localpilot_llm_core::provider::{
     AuthRequirement, Capabilities, InputBlockKind, ModelProvider, ProviderDeclaration,
-    ReasoningShape, SourceType, ToolCallShape,
+    ReasoningReplay, ReasoningShape, SourceType, ToolCallShape,
 };
 use localpilot_llm_core::request::{ModelRequest, ToolSpec};
 
@@ -254,6 +254,11 @@ fn reqwest_client() -> reqwest::Client {
 impl ModelProvider for AnthropicProvider {
     fn declaration(&self) -> &ProviderDeclaration {
         &self.declaration
+    }
+
+    /// A thinking block goes back only with its signature (`translate_blocks`).
+    fn replays_reasoning(&self) -> ReasoningReplay {
+        ReasoningReplay::SignedOnly
     }
 
     async fn stream(&self, request: ModelRequest) -> Result<ModelEventStream, ProviderError> {
@@ -1309,6 +1314,39 @@ mod tests {
             );
             assert!(!provider.endpoint().contains("/v1/v1/"));
         }
+    }
+
+    /// The declared replay rule is the rule `build_body` follows: an unsigned
+    /// reasoning block is not in the request, a signed one is.
+    #[test]
+    fn the_declared_reasoning_replay_matches_the_request_body() {
+        use localpilot_llm_core::provider::ReasoningReplay;
+        let provider = AnthropicProvider::new("a", "A", "http://127.0.0.1:11435/v1", None);
+        assert_eq!(provider.replays_reasoning(), ReasoningReplay::SignedOnly);
+        let reasoning = |signature: Option<&str>, text: &str| {
+            Message::new(
+                Role::Assistant,
+                vec![ContentBlock::Reasoning {
+                    text: text.to_string(),
+                    signature: signature.map(str::to_string),
+                    provider_metadata: None,
+                }],
+            )
+        };
+        let unsigned = provider
+            .build_body(&ModelRequest::new(
+                "m",
+                vec![reasoning(None, "unsent thought")],
+            ))
+            .to_string();
+        assert!(!unsigned.contains("unsent thought"), "{unsigned}");
+        let signed = provider
+            .build_body(&ModelRequest::new(
+                "m",
+                vec![reasoning(Some("sig-1"), "sent thought")],
+            ))
+            .to_string();
+        assert!(signed.contains("sent thought"), "{signed}");
     }
 
     #[test]

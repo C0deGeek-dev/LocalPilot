@@ -1899,11 +1899,24 @@ async fn manual_compaction_stores_a_summary_for_future_turns() {
 
 #[tokio::test]
 async fn forced_compaction_keeps_advertised_schemas_in_the_reported_budget() {
+    // The gauge trusts what the provider reports for its last request, so each
+    // reply reports a prompt that grows with the conversation, as a real one does.
+    let reported = |text: &str, input_tokens: u64| {
+        vec![
+            Ok(ModelEvent::TextDelta(text.to_string())),
+            Ok(ModelEvent::Usage(TokenUsage {
+                input_tokens,
+                output_tokens: 1,
+                ..TokenUsage::default()
+            })),
+            Ok(ModelEvent::Done),
+        ]
+    };
     let provider = Arc::new(
         FakeProvider::new()
-            .text("one")
-            .text("two")
-            .text("three")
+            .script(reported("one", 4_000))
+            .script(reported("two", 8_000))
+            .script(reported("three", 12_000))
             .text("four"),
     );
     let mut h = build_from_arc(

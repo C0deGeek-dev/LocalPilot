@@ -39,8 +39,8 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::compaction::{
-    apply_smart_digest, compact_plan, estimate_tokens, estimate_tool_spec_tokens,
-    CompactionMetadata, CompactionMode, CompactionResult,
+    apply_smart_digest, compact_plan, estimate_replayed_tokens, estimate_tokens,
+    estimate_tool_spec_tokens, CompactionMetadata, CompactionMode, CompactionResult,
 };
 use crate::dispatch_gate::{pre_dispatch_decision, PreDispatch};
 use crate::hooks::HookFabric;
@@ -543,6 +543,18 @@ impl PromptTokenCalibration {
         let budget = (token_budget as u128).saturating_mul(denominator) / numerator;
         usize::try_from(budget).unwrap_or(usize::MAX)
     }
+}
+
+/// What the provider reported for the latest request: its prompt tokens and how
+/// many stored messages that request was built from. Context use is this plus an
+/// estimate of what came after, so the provider's own count stands in for an
+/// estimate that can over- or undercount. It is cleared wherever the stored
+/// history is replaced (resume, clear, compaction), since it then describes a
+/// history that is gone.
+#[derive(Debug, Clone, Copy)]
+struct InputReport {
+    tokens: usize,
+    messages_len: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1559,6 +1571,9 @@ pub struct SessionRuntime {
     /// Converts the bytes/4 estimate into the active provider/model tokenizer's
     /// units using the most recent request for which usage was reported.
     prompt_token_calibration: PromptTokenCalibration,
+    /// The latest provider-reported prompt size, while it still describes the
+    /// stored history. See [`InputReport`].
+    input_report: Option<InputReport>,
     /// The instructions admitted this turn — the user's input plus every
     /// injected steering message. A request projection that lost one of them
     /// would silently ignore it, so none may be dropped before dispatch.
@@ -1790,6 +1805,7 @@ impl SessionRuntime {
             history_generation: 0,
             compaction_cache: None,
             prompt_token_calibration: PromptTokenCalibration::default(),
+            input_report: None,
             turn_instructions: Vec::new(),
             verify_changed_work_only: false,
             steer: SteerQueue::gated(admission.clone()),
@@ -2622,6 +2638,7 @@ impl SessionRuntime {
         self.replace_system_prompt(self.system_prompt_text());
         self.last_quota = None;
         self.history_generation += 1;
+        self.input_report = None;
         self.compaction_cache = None;
         self.record_event(SessionEventKind::SessionOpened {
             reason: OpenReason::Resumed,
@@ -2678,6 +2695,7 @@ impl SessionRuntime {
             });
         }
         self.history_generation += 1;
+        self.input_report = None;
         self.compaction_cache = None;
         Ok(self.session_id)
     }
@@ -3528,6 +3546,7 @@ impl SessionRuntime {
         self.active_work_profile = None;
         self.config.model = model.clone();
         self.prompt_token_calibration = PromptTokenCalibration::default();
+        self.input_report = None;
         self.compaction_cache = None;
         self.sync_active_provider_metadata();
         Ok(SwitchOutcome {
@@ -3557,6 +3576,7 @@ impl SessionRuntime {
         self.capability_evidence = crate::granularity::CapabilityEvidence::default();
         self.active_work_profile = None;
         self.prompt_token_calibration = PromptTokenCalibration::default();
+        self.input_report = None;
         self.compaction_cache = None;
         Ok(())
     }
@@ -3619,6 +3639,7 @@ impl SessionRuntime {
         self.messages = leading_system;
         self.last_quota = None;
         self.history_generation += 1;
+        self.input_report = None;
     }
 
     /// Inject a smart summarizer backend. When set and smart mode is active, it
@@ -3668,6 +3689,7 @@ impl SessionRuntime {
             (result.metadata.requested_mode, result.metadata.used_mode);
         self.messages = result.messages;
         self.history_generation += 1;
+        self.input_report = None;
         ManualCompaction {
             compacted: result.compacted,
             context_used,
@@ -3723,6 +3745,7 @@ impl SessionRuntime {
             (result.metadata.requested_mode, result.metadata.used_mode);
         self.messages = result.messages;
         self.history_generation += 1;
+        self.input_report = None;
         self.compaction_cache = None;
         ManualCompaction {
             compacted: result.compacted,
@@ -3738,11 +3761,25 @@ impl SessionRuntime {
     /// the tool specs the next request will advertise.
     #[must_use]
     pub fn context_usage(&self) -> (usize, usize) {
+        let limit = self.config.context_token_limit;
+        // The provider's own count of the last request, plus an estimate of
+        // what was added since (counting only reasoning the provider carries).
+        // It is cleared when the stored history is replaced, until the next report.
+        if let Some(report) = self
+            .input_report
+            .filter(|report| report.messages_len <= self.messages.len())
+        {
+            let since = estimate_replayed_tokens(
+                &self.messages[report.messages_len..],
+                self.provider.replays_reasoning(),
+            );
+            return (report.tokens.saturating_add(since), limit);
+        }
         (
             self.prompt_token_calibration.calibrated_estimate(
                 estimate_tokens(&self.messages) + self.advertised_tool_estimate(),
             ),
-            self.config.context_token_limit,
+            limit,
         )
     }
 
@@ -4525,6 +4562,7 @@ impl SessionRuntime {
             );
             self.messages = result.messages;
             self.history_generation += 1;
+            self.input_report = None;
             self.compaction_cache = None;
             Some((dropped_exchanges, context_used))
         } else {
@@ -5266,6 +5304,7 @@ impl SessionRuntime {
             // the request actually sent rather than the images the recovery rung
             // just dropped.
             let request_estimate = estimate_tokens(&request_messages) + tools_reserve;
+            let request_stored_messages = self.messages.len();
             let used = self
                 .prompt_token_calibration
                 .calibrated_estimate(request_estimate);
@@ -5433,6 +5472,10 @@ impl SessionRuntime {
                             if reported_input > 0 {
                                 self.prompt_token_calibration
                                     .observe(request_estimate, reported_input);
+                                self.input_report = Some(InputReport {
+                                    tokens: usize::try_from(reported_input).unwrap_or(usize::MAX),
+                                    messages_len: request_stored_messages,
+                                });
                                 let _ = events.send(RuntimeEvent::ContextUsage {
                                     used: usize::try_from(reported_input).unwrap_or(usize::MAX),
                                     limit: self.config.context_token_limit,
@@ -9034,6 +9077,35 @@ mod tests {
         // Between turns the same switch succeeds.
         runtime.turn_in_flight = false;
         assert!(runtime.set_active_provider("b").is_ok());
+    }
+
+    #[test]
+    fn a_reported_prompt_size_is_dropped_where_the_history_it_described_goes() {
+        let report = InputReport {
+            tokens: 150_000,
+            messages_len: 1,
+        };
+        // Clearing the conversation replaces the stored history.
+        let (mut runtime, _dir) = test_runtime();
+        runtime.input_report = Some(report);
+        runtime.clear_conversation();
+        assert!(runtime.input_report.is_none(), "clear kept a stale report");
+        // So does a switch of model or provider: the new one has not reported.
+        let (mut runtime, _dir) = switchable_runtime();
+        runtime.input_report = Some(report);
+        runtime.set_active_model("model-z").unwrap();
+        assert!(runtime.input_report.is_none(), "a model switch kept it");
+        let (mut runtime, _dir) = switchable_runtime();
+        runtime.input_report = Some(report);
+        runtime.set_active_provider("b").unwrap();
+        assert!(runtime.input_report.is_none(), "a provider switch kept it");
+        // A report that points past the stored messages is not used.
+        let (mut runtime, _dir) = test_runtime();
+        runtime.input_report = Some(InputReport {
+            tokens: 150_000,
+            messages_len: runtime.messages.len() + 5,
+        });
+        assert!(runtime.context_usage().0 < 150_000);
     }
 
     #[test]

@@ -293,6 +293,7 @@ fn env_non_empty(name: &str) -> Option<String> {
 mod tests {
     use super::*;
     use localpilot_config::ProviderConfig;
+    use localpilot_llm_core::provider::ReasoningReplay;
 
     fn entry(kind: &str, base_url: Option<&str>) -> ProviderConfig {
         ProviderConfig {
@@ -300,6 +301,32 @@ mod tests {
             base_url: base_url.map(str::to_string),
             ..ProviderConfig::default()
         }
+    }
+
+    /// The provider a session actually gets from its config declares what its
+    /// requests carry: a local `kind = "anthropic"` provider (a LocalBox proxy)
+    /// sends reasoning back only when signed, so unsigned reasoning is not
+    /// part of its prompt.
+    #[test]
+    fn a_configured_provider_declares_which_reasoning_it_replays() {
+        let mut config = Config::default();
+        config.providers.insert(
+            "local".to_string(),
+            entry("anthropic", Some("http://127.0.0.1:11435/v1")),
+        );
+        config.providers.insert(
+            "lmstudio".to_string(),
+            entry("openai-compatible", Some("http://localhost:1234/v1")),
+        );
+        config
+            .providers
+            .insert("openai".to_string(), entry("openai", None));
+        config.provider.default = "local".to_string();
+        let registry = ProviderRegistry::from_config(&config).unwrap();
+        let replay = |id: &str| registry.get(id).unwrap().replays_reasoning();
+        assert_eq!(replay("local"), ReasoningReplay::SignedOnly);
+        assert_eq!(replay("lmstudio"), ReasoningReplay::Always);
+        assert_eq!(replay("openai"), ReasoningReplay::Never);
     }
 
     #[test]

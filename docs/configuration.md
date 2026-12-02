@@ -1291,7 +1291,12 @@ verified unit, pay one strike back. `strict` keeps the earlier conservative
 start: one file, one region and one decision until eight clean calls and two
 verified units, then at most three files and four regions. Context below 32,000 usable prompt tokens or
 at 70% pressure also gets 80-line reads and 4 KiB output projections; sufficient
-context gets 200 lines and 12 KiB. A narrowed profile stops harness execution
+context gets 200 lines and 12 KiB. The pressure is the provider's own count of
+the last request's prompt tokens plus an estimate of what was added since;
+reasoning that the provider does not send back (an Anthropic-style thinking
+block without a signature, or reasoning a provider does not round-trip) takes
+no room in the prompt and is not counted. Before the first report the whole
+stored history is estimated. A narrowed profile stops harness execution
 after a durable checkpoint. The read, output, decision
 and continuation rules also apply to fixed profiles. Reviewed step scopes
 cap files, regions, existing edits and decisions. New-file material has its

@@ -61,6 +61,21 @@ pub enum ReasoningShape {
     Content,
 }
 
+/// Which of a conversation's reasoning blocks a provider sends back with the
+/// next request. Reasoning that is kept for the transcript but never sent does
+/// not take up the prompt, so a context estimate must not count it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningReplay {
+    /// No reasoning block is sent back.
+    Never,
+    /// Only a block that carries a signature is sent back; the rest is dropped
+    /// from the request.
+    SignedOnly,
+    /// Every reasoning block is sent back.
+    Always,
+}
+
 /// The capability flags the session runtime branches on. The runtime must select
 /// behaviour from these, never from a provider's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,5 +147,12 @@ pub trait ModelProvider: Send + Sync {
     /// validates every reply either way.
     fn constraint_refused(&self) -> bool {
         false
+    }
+
+    /// Which of the conversation's reasoning blocks the next request carries.
+    /// The default, [`ReasoningReplay::Always`], counts them all: a provider
+    /// that drops some must say so, or its context use is overestimated.
+    fn replays_reasoning(&self) -> ReasoningReplay {
+        ReasoningReplay::Always
     }
 }
