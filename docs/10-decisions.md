@@ -4261,6 +4261,9 @@ scorecards become capability evidence.
 Below 32,000 usable prompt tokens, or at 70% pressure, material bounds narrow.
 Unknown context provenance is also conservative; provider/model switches do not
 reuse the previous identity's capacity as evidence for wider work.
+**2026-12-02 clarification:** capacity is unknown only until the host resolves
+the new target's window, which the interactive hosts do as part of the switch.
+Until a host does, the narrow bounds apply.
 Reliability independently bounds decisions and simultaneous regions/files. An
 active unit can tighten, but neither successful calls nor compaction widen it.
 Stricter configuration caps are floored at one and applied with `min`; there is

@@ -3581,6 +3581,28 @@ impl SessionRuntime {
         Ok(())
     }
 
+    /// Install the input budget resolved for the active provider and model.
+    ///
+    /// A switch leaves the context capacity unknown, which keeps the work
+    /// envelope at its small tier. The host resolves the new window and reports
+    /// it here, so the session is sized like one built on that target.
+    ///
+    /// # Errors
+    /// [`SwitchError::TurnInFlight`] when a turn is in flight.
+    pub fn set_context_token_limit(&mut self, limit: usize) -> Result<(), SwitchError> {
+        if !self.admission.is_owned() {
+            return Err(SwitchError::NotOwner);
+        }
+        if self.turn_in_flight {
+            return Err(SwitchError::TurnInFlight);
+        }
+        self.config.context_token_limit = limit;
+        self.work_context_provenance = crate::granularity::ContextProvenance::RuntimeUsage;
+        self.active_work_profile = None;
+        self.compaction_cache = None;
+        Ok(())
+    }
+
     /// A clonable handle for queueing steering input into a running turn.
     /// Queued text is admitted at the next safe provider-turn boundary.
     #[must_use]

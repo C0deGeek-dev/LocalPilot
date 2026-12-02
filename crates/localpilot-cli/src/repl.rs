@@ -542,12 +542,51 @@ pub(crate) async fn switch_model_target(
     // The active provider changed, so re-resolve its image-input capability for the
     // attach preflight (config wins, else a best-effort probe of the new server).
     runtime.set_image_support_override(resolved_image_support(config, Some(provider_id)).await);
+    resize_context(runtime, config, provider_id, &mut notices).await;
     notices.push(format!(
         "switched to provider '{}' · model '{}'",
         runtime.active_provider_id(),
         runtime.active_model()
     ));
     model_switch_report(runtime, notices)
+}
+
+/// Size the session for the target it now points at, the way a fresh session on
+/// that target would be.
+async fn resize_context(
+    runtime: &mut SessionRuntime,
+    config: &localpilot_config::Config,
+    provider_id: &str,
+    notices: &mut Vec<String>,
+) {
+    let provider = runtime.provider_handle();
+    let declaration = provider.declaration();
+    let model = runtime.active_model().to_string();
+    let resolution =
+        crate::context_window::resolve(config, provider_id, &model, declaration.max_context_tokens)
+            .await;
+    let fallback = config.harness.context_token_limit;
+    let max_output = declaration.max_output_tokens;
+    let warnings = [
+        resolution.warning_once(),
+        crate::context_window::capacity_warning_once(
+            provider_id,
+            &model,
+            resolution.window,
+            fallback,
+            max_output,
+        ),
+    ];
+    notices.extend(
+        warnings
+            .into_iter()
+            .flatten()
+            .map(|w| format!("/model: {w}")),
+    );
+    let limit = resolution.window.budget(fallback, max_output);
+    if let Err(error) = runtime.set_context_token_limit(limit) {
+        notices.push(format!("/model: {error}"));
+    }
 }
 
 fn model_switch_report(runtime: &SessionRuntime, notices: Vec<String>) -> ModelSwitchReport {
@@ -1399,6 +1438,86 @@ mod tests {
     //! interactive driver must keep: committed history is never silently dropped.
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_model_switch_sizes_the_session_for_the_new_target() {
+        use localpilot_harness::granularity::ContextProvenance;
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().expect("temporary workspace");
+        let mut config = localpilot_config::Config::default();
+        config.discovery.context_probe = false;
+        config.discovery.vision_probe = false;
+        let mut providers: std::collections::HashMap<
+            String,
+            Arc<dyn localpilot_llm::ModelProvider>,
+        > = std::collections::HashMap::new();
+        let mut models = std::collections::HashMap::new();
+        for (id, window) in [("switch-small", 40_000), ("switch-large", 200_000)] {
+            config.providers.insert(
+                id.to_string(),
+                localpilot_config::ProviderConfig {
+                    kind: "local".to_string(),
+                    context_window: Some(window),
+                    ..localpilot_config::ProviderConfig::default()
+                },
+            );
+            let mut declaration =
+                localpilot_llm::ModelProvider::declaration(&localpilot_llm::FakeProvider::new())
+                    .clone();
+            declaration.id = id.to_string();
+            declaration.max_context_tokens = None;
+            declaration.max_output_tokens = None;
+            providers.insert(
+                id.to_string(),
+                Arc::new(localpilot_llm::FakeProvider::new().with_declaration(declaration)),
+            );
+            models.insert(id.to_string(), format!("{id}-model"));
+        }
+        let registry = Arc::new(localpilot_llm::ProviderRegistry::from_providers(
+            providers,
+            models,
+            "switch-small",
+        ));
+        let mut runtime = SessionRuntime::new(
+            registry.get("switch-small").expect("provider").clone(),
+            localpilot_tools::ToolRegistry::with_builtins(),
+            localpilot_sandbox::PermissionEngine::new(
+                localpilot_sandbox::Profile::Default,
+                Vec::new(),
+            ),
+            Box::new(localpilot_sandbox::ScriptedApprover::always()),
+            Store::open(dir.path()),
+            localpilot_sandbox::Workspace::new(dir.path()).expect("workspace"),
+            localpilot_recovery::RecoveryEngine::new(Default::default()),
+            localpilot_harness::SessionConfig {
+                model: "switch-small-model".to_string(),
+                context_token_limit: 35_904,
+                granularity: Some(config.harness.granularity.clone()),
+                ..localpilot_harness::SessionConfig::default()
+            },
+            Vec::new(),
+        );
+        runtime.set_registry(registry);
+
+        switch_model_target(&mut runtime, &config, "switch-large", None).await;
+        assert_eq!(runtime.context_usage().1, 200_000 - 4_096);
+        let profile = runtime.work_profile().expect("work profile");
+        assert_eq!(profile.context_provenance, ContextProvenance::RuntimeUsage);
+        assert!(!profile.constrained_context, "{profile:?}");
+
+        // A model-only change goes through the same path.
+        switch_model_target(
+            &mut runtime,
+            &config,
+            "switch-small",
+            Some("other".to_string()),
+        )
+        .await;
+        assert_eq!(runtime.context_usage().1, 40_000 - 4_096);
+        let profile = runtime.work_profile().expect("work profile");
+        assert_eq!(profile.context_provenance, ContextProvenance::RuntimeUsage);
+    }
 
     #[test]
     fn command_output_from_buffer_keeps_partial_lines_then_the_exact_error() {

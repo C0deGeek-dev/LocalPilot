@@ -6,6 +6,12 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **A `/model` switch sizes the session for the model it switched to.** The
+  switch left the context capacity unknown for the rest of the session, which
+  held the work envelope at its small tier, and the context budget stayed that
+  of the previous model, so the gauge and compaction used the wrong window. The
+  budget is now resolved again for the new target, also after
+  `/localbox adopt`. LocalHub#308.
 - **The work envelope no longer narrows because of reasoning nobody sends.**
   Context pressure was estimated from every stored message, including a local
   model's reasoning blocks, which an Anthropic-style provider drops from the

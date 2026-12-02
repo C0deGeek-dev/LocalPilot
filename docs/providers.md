@@ -307,7 +307,9 @@ the conversation:
 The switch selects an already-built provider (every configured provider is built
 once at startup), so it does not rebuild or re-authenticate; it takes effect at
 the next turn boundary and preserves the full transcript, which is
-provider-neutral. An unknown provider id, or a switch attempted while a turn is
+provider-neutral. The context budget is resolved again for the new provider and
+model, as at startup, so the gauge, compaction and the work limits follow the
+model now answering. An unknown provider id, or a switch attempted while a turn is
 running, is reported as a plain message and leaves the session unchanged. See
 ADR-0041.
 

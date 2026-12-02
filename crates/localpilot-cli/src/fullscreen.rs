@@ -3647,6 +3647,8 @@ async fn execute_fullscreen_slash_action(
                 stages.guided = false;
             }
             app.set_active_provider_model(report.provider, report.model);
+            let (used, limit) = runtime.context_usage();
+            app.apply_runtime(RuntimeUpdate::ContextUsage { used, limit });
             for notice in report.notices {
                 app.apply_runtime(RuntimeUpdate::Notice(notice));
             }
@@ -5552,6 +5554,7 @@ enum LocalBoxPumpResult {
         model: String,
         notices: Vec<String>,
         model_values: Vec<CompletionCommand>,
+        context: (usize, usize),
     },
     Declined(&'static str),
     Cancelled,
@@ -6369,6 +6372,7 @@ async fn drive_localbox(
                     model: report.model,
                     notices: report.notices,
                     model_values,
+                    context: runtime.context_usage(),
                 }
             }
             Ok(crate::localbox::TerminalAdoptOutcome::Declined(action)) => {
@@ -6469,8 +6473,10 @@ fn apply_localbox_pump_result(app: &mut AppModel, result: LocalBoxPumpResult) {
             model,
             notices,
             model_values,
+            context: (used, limit),
         } => {
             app.set_active_provider_model(provider, model);
+            app.apply_runtime(RuntimeUpdate::ContextUsage { used, limit });
             app.set_command_values("model", model_values);
             app.apply_runtime(RuntimeUpdate::Notice(format!(
                 "adopted LocalBox at {endpoint} — wrote [providers.local]"
@@ -20186,6 +20192,7 @@ mod tests {
                 provider: "local".to_string(),
                 model: "bonsai.gguf".to_string(),
                 notices: vec!["switched to provider 'local' · model 'bonsai.gguf'".to_string()],
+                context: (100, 28_672),
                 model_values: vec![CompletionCommand {
                     name: "local".to_string(),
                     description: "current · anthropic · bonsai.gguf".to_string(),
