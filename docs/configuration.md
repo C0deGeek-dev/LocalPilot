@@ -157,7 +157,7 @@ The full-screen slash picker lists the commands that have a real replacement-hos
 path: the `/agent` and `/harness` mode switches, session and model management
 (`/model`, `/new`, `/fork`, `/clone`, `/clear`, `/quit`), the
 `/help`/`/theme`/`/settings`/`/diff`/`/search` takeovers, the permission-profile /
-`/effort` / `/think` toggles, the synchronous report commands (`/tree`, `/knowledge`,
+`/effort` / `/think` switches, the synchronous report commands (`/tree`, `/knowledge`,
 `/context`, `/agents`, `/skills`, `/bg`), `/compact` and the long-running `/ingest`
 runs on the operation pump, `/research` (one-shot `/research <topic>` and the
 persistent bare-`/research` mode), and the `/harness-resume` / `/wait-resume` resume

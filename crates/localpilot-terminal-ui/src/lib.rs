@@ -55,10 +55,10 @@ pub use sanitize::sanitize_text;
 pub use status::{StatusRow, StatusView};
 pub use theme::{Theme, ThemeParseError, ThemeResolver, UiRole};
 pub use timeline::{
-    ActivityState, AssistantPresentation, ContentPoint, ItemId, ItemKind, PinnedPrompt, ResultTone,
-    Selection, SemanticRole, StyledRange, TextStyle, Timeline, TimelineFocusTarget, TimelineItem,
-    TimelineView, ToolDisclosure, ToolGroupPresentation, ToolPresentation, ViewportAnchor,
-    VisualRow, VisualRowPart, VisualSpan,
+    ActivityState, AssistantPresentation, ContentPoint, ItemId, ItemKind, PinnedPrompt,
+    ReasoningDisplay, ResultTone, Selection, SemanticRole, StyledRange, TextStyle, Timeline,
+    TimelineFocusTarget, TimelineItem, TimelineView, ToolDisclosure, ToolGroupPresentation,
+    ToolPresentation, ViewportAnchor, VisualRow, VisualRowPart, VisualSpan,
 };
 
 /// The product name shown by the full-screen UI.

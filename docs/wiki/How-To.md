@@ -123,8 +123,8 @@ Full-screen chat keeps these commands live during a model turn:
 - `/effort minimal|low|medium|high` changes the next provider request, including
   a later request in the current turn.
 - `/bg` (plus `stop <id>` / `stop all`) manages the session's background jobs.
-- `/think` shows or hides reasoning. Full-screen `/help`, `/theme`, `/search`,
-  and `/quit` also remain available.
+- `/think` cycles reasoning: hidden, in full, first line only (the default).
+  Full-screen `/help`, `/theme`, `/search`, and `/quit` also remain available.
 
 Other slash commands wait for idle and produce a notice instead of becoming a
 model prompt. Enter and Ctrl+Q follow the same slash rules; Ctrl+Q queues an

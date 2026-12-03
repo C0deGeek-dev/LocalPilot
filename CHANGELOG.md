@@ -6,6 +6,9 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **`/think` can show all reasoning.** It only hid or showed the rows. It now
+  cycles through hidden, full and first line only, which stays the default, and
+  the notice names the state. LocalHub#309.
 - **Reasoning rows can be opened in full-screen chat.** A reasoning block showed
   its first line and nothing expanded it. One that holds more now carries a
   chevron and takes the same F7/F8, Enter and prefix click as a tool row, and

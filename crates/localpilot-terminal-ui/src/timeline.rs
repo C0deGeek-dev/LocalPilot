@@ -107,6 +107,29 @@ pub struct ToolGroupPresentation {
     pub expanded: bool,
 }
 
+/// How reasoning items are shown (`/think`). Display only: the raw items stay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReasoningDisplay {
+    Hidden,
+    /// The first line, until a row is expanded.
+    #[default]
+    FirstLine,
+    /// Every reasoning item in full, including those that arrive later.
+    Full,
+}
+
+impl ReasoningDisplay {
+    /// The state `/think` moves to from this one.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::FirstLine => Self::Hidden,
+            Self::Hidden => Self::Full,
+            Self::Full => Self::FirstLine,
+        }
+    }
+}
+
 /// One keyboard/pointer focus authority for original tools and projected
 /// successful-run summaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,10 +388,10 @@ pub struct Timeline {
     pub viewport: ViewportAnchor,
     pub selection: Option<Selection>,
     new_content: Cell<bool>,
-    /// When false, `ItemKind::Reasoning` items are hidden from render, scroll
+    /// When hidden, `ItemKind::Reasoning` items are left out of render, scroll
     /// geometry, search, selection, and new-content notification — the raw items
     /// are retained (streaming continues; the print path drops them separately).
-    reasoning_visible: bool,
+    reasoning_display: ReasoningDisplay,
     density: TimelineDensity,
     group_successful_tools: bool,
     expanded_success_groups: HashSet<ItemId>,
@@ -393,7 +416,7 @@ impl Timeline {
             viewport: ViewportAnchor::FollowBottom,
             selection: None,
             new_content: Cell::new(false),
-            reasoning_visible: true,
+            reasoning_display: ReasoningDisplay::FirstLine,
             density: TimelineDensity::Compact,
             group_successful_tools: false,
             expanded_success_groups: HashSet::new(),
@@ -409,7 +432,7 @@ impl Timeline {
     /// Whether reasoning items are currently shown.
     #[must_use]
     pub const fn reasoning_visible(&self) -> bool {
-        self.reasoning_visible
+        !matches!(self.reasoning_display, ReasoningDisplay::Hidden)
     }
 
     #[must_use]
@@ -454,35 +477,51 @@ impl Timeline {
         self.focused_target = None;
     }
 
-    /// Set reasoning visibility. Invalidates the layout cache so scroll geometry
-    /// is recomputed with the new set of visible rows.
-    pub fn set_reasoning_visible(&mut self, visible: bool) {
-        if self.reasoning_visible != visible {
-            self.reasoning_visible = visible;
-            // A hidden row cannot keep the focus: Enter would act on nothing.
-            if self
-                .focused_target
-                .and_then(|target| self.item(target.item_id()))
-                .is_some_and(|item| self.is_reasoning_hidden(item))
-            {
-                self.focused_target = None;
-            }
-            self.invalidate_layout();
+    /// Set how reasoning is shown. Invalidates the layout cache so scroll
+    /// geometry is recomputed with the new set of rows.
+    pub fn set_reasoning_display(&mut self, display: ReasoningDisplay) {
+        if self.reasoning_display == display {
+            return;
         }
+        self.reasoning_display = display;
+        // A row that is hidden, or already shown in full, cannot keep the
+        // focus: Enter would do nothing visible.
+        let on_reasoning = self
+            .focused_target
+            .and_then(|target| self.item(target.item_id()))
+            .is_some_and(|item| item.kind == ItemKind::Reasoning);
+        if on_reasoning && display != ReasoningDisplay::FirstLine {
+            self.focused_target = None;
+        }
+        self.invalidate_layout();
     }
 
-    /// Whether F7/F8 and a prefix click can stop on this item: every tool, and
-    /// a visible reasoning item that holds more than its first line.
+    /// Whether `item` shows all of its text: expanded by itself, or reasoning
+    /// while every reasoning item is shown in full.
+    pub(crate) fn shows_expanded(&self, item: &TimelineItem) -> bool {
+        item.expanded
+            || (item.kind == ItemKind::Reasoning
+                && self.reasoning_display == ReasoningDisplay::Full)
+    }
+
+    /// Whether this reasoning item can be expanded or collapsed on its own: it
+    /// holds more than its first line, and `/think` shows first lines.
+    fn is_expandable_reasoning(&self, item: &TimelineItem) -> bool {
+        self.reasoning_display == ReasoningDisplay::FirstLine
+            && item.kind == ItemKind::Reasoning
+            && item.text.trim_end().contains('\n')
+    }
+
+    /// Whether F7/F8 and a prefix click can stop on this item.
     fn is_focus_stop(&self, item: &TimelineItem) -> bool {
-        item.kind == ItemKind::Tool
-            || (is_expandable_reasoning(item) && !self.is_reasoning_hidden(item))
+        item.kind == ItemKind::Tool || self.is_expandable_reasoning(item)
     }
 
     /// The single visibility authority: whether an item of this kind is currently
     /// hidden. Every render/layout/search/selection/new-content path routes
     /// through this, so a future visibility rule cannot drift between them.
     fn kind_hidden(&self, kind: ItemKind) -> bool {
-        !self.reasoning_visible && kind == ItemKind::Reasoning
+        !self.reasoning_visible() && kind == ItemKind::Reasoning
     }
 
     /// Whether `item` is currently hidden. Hidden items stay in `self.items`
@@ -1203,7 +1242,7 @@ impl Timeline {
         let display_text = if item.kind == ItemKind::Tool && !item.expanded {
             item.text.as_str()
         } else {
-            displayed_text(item)
+            displayed_text(item, self.shows_expanded(item))
         };
         if let Some(cached) = self.wrap_cache.borrow().get(&item.id) {
             if cached.width == width && cached.text_len == display_text.len() {
@@ -1246,7 +1285,7 @@ impl Timeline {
     }
 
     fn row_disclosure(&self, item: &TimelineItem) -> Option<ToolDisclosure> {
-        if is_expandable_reasoning(item) {
+        if self.is_expandable_reasoning(item) {
             // Only the chevron: reasoning rows carry no row count or metadata.
             return Some(ToolDisclosure {
                 expanded: item.expanded,
@@ -1281,15 +1320,16 @@ impl Timeline {
     }
 
     fn displayed_segments(&self, item: &TimelineItem) -> (Vec<(usize, usize)>, usize) {
+        let shown = displayed_text(item, self.shows_expanded(item)).len();
         if item.kind != ItemKind::Tool || item.expanded {
-            return (vec![(0, displayed_text(item).len())], 0);
+            return (vec![(0, shown)], 0);
         }
         let cached = self.wrap_cache.borrow();
         let Some(cached) = cached
             .get(&item.id)
             .filter(|cached| cached.text_len == item.text.len())
         else {
-            return (vec![(0, displayed_text(item).len())], 0);
+            return (vec![(0, shown)], 0);
         };
         let Some(last) = cached.ranges.last() else {
             return (Vec::new(), 0);
@@ -1622,11 +1662,6 @@ impl Timeline {
     }
 }
 
-/// A reasoning item whose collapsed form leaves something out.
-fn is_expandable_reasoning(item: &TimelineItem) -> bool {
-    item.kind == ItemKind::Reasoning && item.text.trim_end().contains('\n')
-}
-
 fn frame_prefix_rows(kind: ItemKind) -> usize {
     usize::from(kind == ItemKind::User)
 }
@@ -1635,8 +1670,8 @@ fn is_groupable_success(item: &TimelineItem) -> bool {
     item.kind == ItemKind::Tool && item.activity == Some(ActivityState::Success)
 }
 
-fn displayed_text(item: &TimelineItem) -> &str {
-    if item.expanded {
+fn displayed_text(item: &TimelineItem, expanded: bool) -> &str {
+    if expanded {
         return &item.text;
     }
     item.text
@@ -2364,7 +2399,7 @@ mod tests {
         assert_eq!(visible[2].item_id, reasoning);
         assert_eq!(visible[3].item_id, assistant);
 
-        timeline.set_reasoning_visible(false);
+        timeline.set_reasoning_display(ReasoningDisplay::Hidden);
         let hidden = timeline.rows(40);
         assert_eq!(hidden.len(), 3);
         assert_eq!(hidden[1].part, VisualRowPart::Spacer);
@@ -3021,7 +3056,7 @@ mod tests {
         assert!(t.rows(80).iter().any(|r| r.text.contains("thinking hard")));
         let total_visible = t.total_rows(80);
 
-        t.set_reasoning_visible(false);
+        t.set_reasoning_display(ReasoningDisplay::Hidden);
 
         // Hidden from render, but the items on both sides remain.
         let hidden_rows = t.rows(80);
@@ -3092,7 +3127,7 @@ mod tests {
 
         // Hide: the held anchor must collapse to the (zero-height) reasoning
         // boundary — never a wrapped-row offset into a later item or past the end.
-        t.set_reasoning_visible(false);
+        t.set_reasoning_display(ReasoningDisplay::Hidden);
         let total_hidden = t.total_rows(80);
         let layout = t.layout_index(80);
         let r_start = layout.entries[t.item_positions[&reasoning]].start;
@@ -3114,14 +3149,14 @@ mod tests {
     fn hidden_reasoning_is_retained_and_reappears_on_show() {
         let mut t = Timeline::new();
         let reasoning = t.push(ItemKind::Reasoning, "part one").expect("reasoning");
-        t.set_reasoning_visible(false);
+        t.set_reasoning_display(ReasoningDisplay::Hidden);
         // Streaming continues while hidden.
         assert!(t.append_text(reasoning, " part two"));
         assert!(!t.rows(80).iter().any(|r| r.text.contains("part")));
         // The raw item is retained (combined).
         assert_eq!(t.item(reasoning).expect("item").text, "part one part two");
         // Showing it again reveals the accumulated text.
-        t.set_reasoning_visible(true);
+        t.set_reasoning_display(ReasoningDisplay::FirstLine);
         assert!(t
             .rows(80)
             .iter()
@@ -3145,7 +3180,7 @@ mod tests {
         // Visible: the selection spans all three.
         assert_eq!(t.selected_text().as_deref(), Some("alpha\nSECRET\nomega"));
         // Hidden: the reasoning text is not spliced into the copy.
-        t.set_reasoning_visible(false);
+        t.set_reasoning_display(ReasoningDisplay::Hidden);
         assert_eq!(t.selected_text().as_deref(), Some("alpha\nomega"));
     }
 
@@ -3159,7 +3194,7 @@ mod tests {
             byte: 0,
         }));
         assert!(!matches!(t.viewport, ViewportAnchor::FollowBottom));
-        t.set_reasoning_visible(false);
+        t.set_reasoning_display(ReasoningDisplay::Hidden);
         let _ = t
             .push(ItemKind::Reasoning, "hidden stream")
             .expect("reasoning");

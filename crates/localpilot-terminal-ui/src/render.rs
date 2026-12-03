@@ -8309,7 +8309,7 @@ mod tests {
             })
             .expect("draw visible");
         assert!(terminal.backend().to_string().contains("Checking context"));
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         terminal
             .draw(|frame| {
                 let _ = render(frame, &app);
@@ -8432,7 +8432,7 @@ mod tests {
 
         // `/think` hides reasoning from both the screen-reader label and the
         // ordinary rendered text; surrounding items stay.
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         terminal
             .draw(|frame| {
                 let _ = render(frame, &app);

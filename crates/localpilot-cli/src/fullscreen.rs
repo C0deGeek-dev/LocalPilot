@@ -51,11 +51,11 @@ use localpilot_terminal_ui::{
     DiffFile, DiffLine, DiffLineKind, Header, HitMap, InputAction, ItemId, ItemKind,
     KeyboardSupport, LocalMindData, LocalMindReviewAction, LocalMindReviewIntent,
     LocalMindReviewRow, PairStatus, PairStatusCandidate, PeerPane, PlanEntry,
-    QuestionOption as UiQuestionOption, QuestionResponse, RecoveryState, ResultTone, RuntimeUpdate,
-    SessionEntry, SessionHeader, SessionSelection, SettingEdit, SettingEntry, StopState,
-    SubmittedInput, TabId, TakeoverNavigation, TerminalCapabilities, Theme, Timeline,
-    TimelineFocusTarget, TimelineNavigation, TimelinePaneHits, ToolAction, UsageTotals,
-    UserShellCommand, UserShellOutput, VisualRowPart,
+    QuestionOption as UiQuestionOption, QuestionResponse, ReasoningDisplay, RecoveryState,
+    ResultTone, RuntimeUpdate, SessionEntry, SessionHeader, SessionSelection, SettingEdit,
+    SettingEntry, StopState, SubmittedInput, TabId, TakeoverNavigation, TerminalCapabilities,
+    Theme, Timeline, TimelineFocusTarget, TimelineNavigation, TimelinePaneHits, ToolAction,
+    UsageTotals, UserShellCommand, UserShellOutput, VisualRowPart,
 };
 use localpilot_terminal_ui::{QuestionAction, TrustAction};
 use localpilot_tools::{BackgroundProcesses, ToolOutputPresentation, UserAnswer, UserQuestion};
@@ -2574,11 +2574,11 @@ fn command_report(title: &str, output: crate::repl::CommandOutput) -> CommandRep
 }
 
 /// The exact `/think` confirmation, shared by the idle and active-turn routes.
-const fn reasoning_visibility_notice(visible: bool) -> &'static str {
-    if visible {
-        "reasoning shown"
-    } else {
-        "reasoning hidden"
+const fn reasoning_display_notice(display: ReasoningDisplay) -> &'static str {
+    match display {
+        ReasoningDisplay::Hidden => "reasoning hidden",
+        ReasoningDisplay::FirstLine => "reasoning shows its first line",
+        ReasoningDisplay::Full => "reasoning shown in full",
     }
 }
 
@@ -3778,11 +3778,11 @@ async fn execute_fullscreen_slash_action(
                 app.open_localmind(data);
             }
         }
-        // Toggle reasoning visibility in the timeline (a pure display toggle).
+        // Change how the timeline shows reasoning (display only).
         SlashAction::ToggleThinking => {
-            let visible = app.toggle_reasoning();
+            let display = app.cycle_reasoning();
             app.apply_runtime(RuntimeUpdate::Notice(
-                reasoning_visibility_notice(visible).to_string(),
+                reasoning_display_notice(display).to_string(),
             ));
         }
         // Switch the permission profile: update the enforcement engine FIRST, then
@@ -10511,9 +10511,9 @@ fn run_active_fullscreen_slash(
             false
         }
         SlashAction::ToggleThinking => {
-            let visible = app.toggle_reasoning();
+            let display = app.cycle_reasoning();
             app.apply_runtime(RuntimeUpdate::Notice(
-                reasoning_visibility_notice(visible).to_string(),
+                reasoning_display_notice(display).to_string(),
             ));
             false
         }
@@ -13451,7 +13451,7 @@ mod tests {
             1,
             "exactly one confirmation"
         );
-        // Again → shown, same exact wording.
+        // Again → in full, same exact wording.
         let _ = execute_fullscreen_slash(
             &mut app,
             &mut bundle.runtime,
@@ -13461,9 +13461,9 @@ mod tests {
         )
         .await;
         assert!(app.reasoning_visible());
-        assert_eq!(notice_count(&app, "reasoning shown"), 1);
+        assert_eq!(notice_count(&app, "reasoning shown in full"), 1);
 
-        // Active-turn route: the same toggle mid-operation, same confirmation.
+        // Active-turn route: the same command mid-operation, same wording.
         app.begin_work();
         let cancel = CancellationToken::new();
         let mut queue = VecDeque::new();
@@ -13480,13 +13480,9 @@ mod tests {
             &image_capability(false),
         );
         assert!(!exit);
-        assert!(
-            !app.reasoning_visible(),
-            "mid-turn /think toggled reasoning"
-        );
-        // One more "reasoning hidden" from the active route — a delta of exactly
-        // one, so neither route emits a duplicate confirmation.
-        assert_eq!(notice_count(&app, "reasoning hidden"), 2);
+        // Exactly one confirmation from the active route, and none repeated.
+        assert_eq!(notice_count(&app, "reasoning shows its first line"), 1);
+        assert_eq!(notice_count(&app, "reasoning hidden"), 1);
 
         bundle.runtime.close();
     }
@@ -13560,7 +13556,7 @@ mod tests {
         assert!(!visible_transcript(&app).contains("secret reasoning"));
         assert!(visible_transcript(&app).contains("the answer"));
         // …and hidden.
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         assert!(!visible_transcript(&app).contains("secret reasoning"));
         assert!(visible_transcript(&app).contains("the answer"));
     }
@@ -15681,7 +15677,7 @@ mod tests {
                 "unrestricted",
                 "Approve everything, workspace boundary included — you take responsibility",
             ),
-            ("think", "Show or hide reasoning in the timeline"),
+            ("think", "Cycle reasoning: hidden, full, first line"),
             ("effort", "Set reasoning effort: minimal|low|medium|high"),
             (
                 "model",
@@ -16806,7 +16802,7 @@ mod tests {
         assert!(!shown(&app));
 
         // Hiding reasoning drops the focus, and a hidden row is not a stop.
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         assert_eq!(app.active_timeline().focused_tool(), None);
         let _ = route(&mut app, f8);
         assert_eq!(app.active_timeline().focused_tool(), None);

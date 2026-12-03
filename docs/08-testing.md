@@ -338,7 +338,8 @@ not need a real console:
   geometry, group focus and prefix-click parity, collapsed-member anchors,
   search reveal, nonselectable synthetic summaries, counted cross-group copy,
   reasoning-row focus, expansion, prefix click, chevron and search reveal, with
-  one-line and hidden reasoning left out of the focus order,
+  one-line and hidden reasoning left out of the focus order, the three `/think`
+  states, with full also covering later text and surviving a clear,
   no-color/screen-reader disclosure, config propagation, and raw-item export,
   tool-proven assistant-progress reclassification across success, failure,
   cancellation, question, and reasoning boundaries; stable geometry/selection/

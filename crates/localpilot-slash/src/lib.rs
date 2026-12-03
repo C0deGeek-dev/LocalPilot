@@ -834,8 +834,8 @@ slash_commands! {
             Reject,
             "Approve everything, workspace boundary included — you take responsibility"
         ),
-        // `/think` shows or hides reasoning items in the full-screen timeline.
-        Think => fullscreen_only("think", NoArg, Reject, "Show or hide reasoning in the timeline"),
+        // `/think` cycles how the full-screen timeline shows reasoning.
+        Think => fullscreen_only("think", NoArg, Reject, "Cycle reasoning: hidden, full, first line"),
         Effort => fullscreen_only("effort", Required, Fall, "Set reasoning effort: minimal|low|medium|high"),
         Model => fullscreen_only(
             "model",

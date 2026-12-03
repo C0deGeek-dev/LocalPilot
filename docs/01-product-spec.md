@@ -351,7 +351,7 @@ An always-on terminal session with:
 Interactive slash commands are REPL-scoped. Mode and permission switches
 (`/agent`, `/harness`, `/default`, `/relaxed`, `/bypass`, `/unrestricted`,
 `/actions`), the work-limit mode (`/limits`, between turns), the
-reasoning panel (`/think`), reasoning effort (`/effort <level>`), and session
+reasoning rows (`/think`), reasoning effort (`/effort <level>`), and session
 controls (`/new`, `/fork`, `/clone`, `/tree`, `/sessions`, `/session <id>`) act
 on the live session. During a full-screen model turn, the shared
 host-aware live set is profile switches (`/actions` included), `/bg`, `/effort`, and `/think`; the
@@ -462,8 +462,10 @@ width-specific hidden-row count; an independently bounded
 terminal view says `terminal view truncated`, so collapsed retained content is
 never confused with discarded terminal bytes. Wide rows right-align completion
 metadata only when the entire headline still fits, then fall back to ordinary
-flow on narrower terminals. A reasoning row shows its first line until it is
-expanded; one that holds more carries the same chevron. F7/F8 move an explicit
+flow on narrower terminals. `/think` cycles reasoning through hidden, shown in
+full, and first line only, which is the default. A reasoning row shows its first
+line until it is expanded; one that holds more carries the same chevron. F7/F8
+move an explicit
 focus through tool rows and those reasoning rows in timeline order, Enter
 expands or collapses the focused row, and Escape returns
 to the composer; ordinary typing also returns to the composer and is never

@@ -14,8 +14,8 @@ use crate::projection::{
 };
 use crate::{
     sanitize_text, ActivityState, AssistantPresentation, ContentPoint, Editor, ItemId, ItemKind,
-    PeerPane, ResultTone, SemanticRole, SessionHeader, StyledRange, TextStyle, Theme, Timeline,
-    TimelineFocusTarget, ToolPresentation,
+    PeerPane, ReasoningDisplay, ResultTone, SemanticRole, SessionHeader, StyledRange, TextStyle,
+    Theme, Timeline, TimelineFocusTarget, ToolPresentation,
 };
 
 const MAX_TOOL_DETAIL_BYTES: usize = 4 * 1024;
@@ -1813,7 +1813,7 @@ pub struct AppModel {
     quick_help: bool,
     /// Host-level canonical reasoning visibility (`/think`). Propagated to every
     /// projection timeline; reapplied when a timeline is reset.
-    reasoning_visible: bool,
+    reasoning_display: ReasoningDisplay,
     input_overlay: Option<InputOverlay>,
     external_edit_snapshot: Option<EditorSnapshot>,
     stashed_draft: Option<EditorSnapshot>,
@@ -1947,7 +1947,7 @@ impl AppModel {
             limits_state: None,
             actions_state: None,
             quick_help: false,
-            reasoning_visible: true,
+            reasoning_display: ReasoningDisplay::FirstLine,
             input_overlay: None,
             external_edit_snapshot: None,
             stashed_draft: None,
@@ -2388,32 +2388,32 @@ impl AppModel {
     /// Whether reasoning items are currently shown in the timeline.
     #[must_use]
     pub const fn reasoning_visible(&self) -> bool {
-        self.reasoning_visible
+        !matches!(self.reasoning_display, ReasoningDisplay::Hidden)
     }
 
-    /// Toggle reasoning visibility (`/think`) across every projection timeline and
-    /// return the new state. Raw reasoning items are retained (streaming continues
-    /// while hidden); the layout, render, search, selection, and new-content
-    /// surfaces all follow the flag, and any open search is refreshed so a hidden
+    /// Move `/think` to its next state across every projection timeline and
+    /// return it. Raw reasoning items are retained (streaming continues while
+    /// hidden); the layout, render, search, selection, and new-content surfaces
+    /// all follow the state, and any open search is refreshed so a hidden
     /// reasoning match cannot survive without a row.
-    pub fn toggle_reasoning(&mut self) -> bool {
-        self.reasoning_visible = !self.reasoning_visible;
-        let visible = self.reasoning_visible;
+    pub fn cycle_reasoning(&mut self) -> ReasoningDisplay {
+        self.reasoning_display = self.reasoning_display.next();
+        let display = self.reasoning_display;
         for projection in self.projections.iter_mut() {
-            projection.timeline.set_reasoning_visible(visible);
+            projection.timeline.set_reasoning_display(display);
             if projection.timeline_search.is_some() {
                 Self::refresh_timeline_search_on(projection);
             }
         }
-        visible
+        display
     }
 
-    /// Reapply the canonical reasoning visibility to every projection timeline —
-    /// called after a timeline reset (clear/new session) so hiding survives.
-    fn reapply_reasoning_visibility(&mut self) {
-        let visible = self.reasoning_visible;
+    /// Reapply the canonical reasoning state to every projection timeline —
+    /// called after a timeline reset (clear/new session) so it survives.
+    fn reapply_reasoning_display(&mut self) {
+        let display = self.reasoning_display;
         for projection in self.projections.iter_mut() {
-            projection.timeline.set_reasoning_visible(visible);
+            projection.timeline.set_reasoning_display(display);
         }
     }
 
@@ -4807,7 +4807,7 @@ impl AppModel {
         self.external_edit_snapshot = None;
         // The reset installed a fresh (default-visible) timeline; reapply the
         // host-level reasoning visibility so hiding survives a clear/new session.
-        self.reapply_reasoning_visibility();
+        self.reapply_reasoning_display();
         self.set_timeline_density(self.timeline_density);
         self.set_group_successful_tools(self.group_successful_tools);
     }
@@ -6435,7 +6435,8 @@ impl AppModel {
             .timeline
             .expand_success_group_containing(point.item_id);
         let collapsed = projection.timeline.item(point.item_id).is_some_and(|item| {
-            matches!(item.kind, ItemKind::Tool | ItemKind::Reasoning) && !item.expanded
+            matches!(item.kind, ItemKind::Tool | ItemKind::Reasoning)
+                && !projection.timeline.shows_expanded(item)
         });
         if collapsed {
             let _ = projection.timeline.set_expanded(point.item_id, true);
@@ -10066,7 +10067,7 @@ mod tests {
         assert_eq!(timeline_search_matches(&timeline, "MARKER").len(), 2);
         // Hidden: only the assistant matches — a hidden reasoning item has no row,
         // so it must not surface as a search hit the UI cannot scroll to.
-        timeline.set_reasoning_visible(false);
+        timeline.set_reasoning_display(ReasoningDisplay::Hidden);
         let matches = timeline_search_matches(&timeline, "MARKER");
         assert_eq!(matches.len(), 1);
         assert_eq!(
@@ -10085,10 +10086,10 @@ mod tests {
         app.open_timeline_search("NEEDLE".to_string());
         assert_eq!(app.timeline_search().map(|view| view.total), Some(1));
         // Hiding reasoning refreshes the OPEN search — its only match had no row.
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         assert_eq!(app.timeline_search().map(|view| view.total), Some(0));
         // Showing again brings the match back.
-        app.toggle_reasoning();
+        app.cycle_reasoning();
         assert_eq!(app.timeline_search().map(|view| view.total), Some(1));
     }
 
@@ -10096,7 +10097,7 @@ mod tests {
     fn hiding_reasoning_survives_a_conversation_clear() {
         let mut app = model();
         app.apply_runtime(RuntimeUpdate::Reasoning("thinking".to_string()));
-        assert!(!app.toggle_reasoning(), "toggled to hidden");
+        assert_eq!(app.cycle_reasoning(), ReasoningDisplay::Hidden);
         assert!(!app.reasoning_visible());
         // Clearing installs a fresh timeline; the hidden state must be reapplied.
         app.clear_conversation();
@@ -10108,6 +10109,40 @@ mod tests {
             .rows(80)
             .iter()
             .any(|row| row.text.contains("more thinking")));
+    }
+
+    #[test]
+    fn full_reasoning_expands_every_item_and_survives_a_clear() {
+        let mut app = model();
+        let detail = |app: &AppModel, text: &str| {
+            app.active_timeline()
+                .rows(80)
+                .iter()
+                .any(|row| row.text == text)
+        };
+        app.apply_runtime(RuntimeUpdate::Reasoning("summary\nfirst detail".into()));
+        let id = app.active_timeline().items()[0].id;
+        assert!(app.active_timeline_mut().focus_tool(id, 80, 24));
+
+        assert_eq!(app.cycle_reasoning(), ReasoningDisplay::Hidden);
+        assert_eq!(app.cycle_reasoning(), ReasoningDisplay::Full);
+        assert!(detail(&app, "first detail"));
+        // Nothing to toggle, so it is not a stop.
+        assert_eq!(app.active_timeline().focused_tool(), None);
+        assert!(!app.active_timeline_mut().focus_tool(id, 80, 24));
+        // Text that streams in afterwards is shown too.
+        app.apply_runtime(RuntimeUpdate::Reasoning("\nlater detail".into()));
+        assert!(detail(&app, "later detail"));
+        // A search match needs no expanding of its own.
+        app.open_timeline_search("later detail".to_string());
+        assert!(!app.active_timeline().item(id).expect("item").expanded);
+
+        app.clear_conversation();
+        app.apply_runtime(RuntimeUpdate::Reasoning("new\nafter the clear".into()));
+        assert!(detail(&app, "after the clear"));
+
+        assert_eq!(app.cycle_reasoning(), ReasoningDisplay::FirstLine);
+        assert!(!detail(&app, "after the clear"));
     }
 
     #[test]
