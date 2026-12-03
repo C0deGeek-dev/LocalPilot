@@ -228,6 +228,7 @@ reparse provider events or create a second tool-card model.
 
 Tool focus is one optional stable `ItemId` owned by `Timeline`, projected onto
 every visual row of that item and rendered with shape plus semantic focus cues.
+The item is a tool, or a visible reasoning item with more than one line.
 The Crossterm host maps F7/F8, Enter, Escape, and prefix clicks into typed
 `ToolAction`s, but `AppModel` is the single geometry-aware activation seam.
 Focus movement reveals a headline in content coordinates; toggling snapshots

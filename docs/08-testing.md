@@ -337,6 +337,8 @@ not need a real console:
   opt-in three-success grouping boundaries, reversible collapsed/expanded
   geometry, group focus and prefix-click parity, collapsed-member anchors,
   search reveal, nonselectable synthetic summaries, counted cross-group copy,
+  reasoning-row focus, expansion, prefix click, chevron and search reveal, with
+  one-line and hidden reasoning left out of the focus order,
   no-color/screen-reader disclosure, config propagation, and raw-item export,
   tool-proven assistant-progress reclassification across success, failure,
   cancellation, question, and reasoning boundaries; stable geometry/selection/

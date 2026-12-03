@@ -459,8 +459,23 @@ impl Timeline {
     pub fn set_reasoning_visible(&mut self, visible: bool) {
         if self.reasoning_visible != visible {
             self.reasoning_visible = visible;
+            // A hidden row cannot keep the focus: Enter would act on nothing.
+            if self
+                .focused_target
+                .and_then(|target| self.item(target.item_id()))
+                .is_some_and(|item| self.is_reasoning_hidden(item))
+            {
+                self.focused_target = None;
+            }
             self.invalidate_layout();
         }
+    }
+
+    /// Whether F7/F8 and a prefix click can stop on this item: every tool, and
+    /// a visible reasoning item that holds more than its first line.
+    fn is_focus_stop(&self, item: &TimelineItem) -> bool {
+        item.kind == ItemKind::Tool
+            || (is_expandable_reasoning(item) && !self.is_reasoning_hidden(item))
     }
 
     /// The single visibility authority: whether an item of this kind is currently
@@ -757,7 +772,8 @@ impl Timeline {
         true
     }
 
-    /// Focus one original tool or one projected successful-run summary.
+    /// Focus one original tool or reasoning item, or one projected
+    /// successful-run summary.
     pub fn focus_target(&mut self, target: TimelineFocusTarget, width: u16, height: u16) -> bool {
         let id = target.item_id();
         let Some(index) = self.item_positions.get(&id).copied() else {
@@ -766,7 +782,7 @@ impl Timeline {
         let Some(item) = self.items.get(index) else {
             return false;
         };
-        if item.kind != ItemKind::Tool {
+        if !self.is_focus_stop(item) {
             return false;
         }
         match target {
@@ -797,7 +813,7 @@ impl Timeline {
         self.focus_target(TimelineFocusTarget::Tool(id), width, height)
     }
 
-    /// Move the stable tool cursor in timeline reading order. The first move
+    /// Move the stable row cursor in timeline reading order. The first move
     /// starts at the nearest edge and subsequent moves clamp at either end.
     pub fn move_tool_focus(&mut self, forward: bool, width: u16, height: u16) -> bool {
         let targets = self.focus_targets();
@@ -817,7 +833,7 @@ impl Timeline {
         self.focus_target(targets[next], width, height)
     }
 
-    /// Toggle the focused tool while preserving the pre-toggle viewport start.
+    /// Toggle the focused row while preserving the pre-toggle viewport start.
     /// The only movement permitted is deterministic clamping when the shorter
     /// post-toggle timeline no longer has that start row.
     pub fn toggle_focused_tool(&mut self, width: u16, height: u16) -> bool {
@@ -838,7 +854,7 @@ impl Timeline {
         let mut index = 0usize;
         for group in groups {
             while index < group.head_index {
-                if self.items[index].kind == ItemKind::Tool {
+                if self.is_focus_stop(&self.items[index]) {
                     targets.push(TimelineFocusTarget::Tool(self.items[index].id));
                 }
                 index += 1;
@@ -855,7 +871,7 @@ impl Timeline {
             index = group.end_index;
         }
         while index < self.items.len() {
-            if self.items[index].kind == ItemKind::Tool {
+            if self.is_focus_stop(&self.items[index]) {
                 targets.push(TimelineFocusTarget::Tool(self.items[index].id));
             }
             index += 1;
@@ -1229,6 +1245,20 @@ impl Timeline {
         ranges
     }
 
+    fn row_disclosure(&self, item: &TimelineItem) -> Option<ToolDisclosure> {
+        if is_expandable_reasoning(item) {
+            // Only the chevron: reasoning rows carry no row count or metadata.
+            return Some(ToolDisclosure {
+                expanded: item.expanded,
+                expandable: true,
+                hidden_visual_rows: 0,
+                tail_start_visual_row: None,
+                terminal_truncated: false,
+            });
+        }
+        self.tool_disclosure(item)
+    }
+
     fn tool_disclosure(&self, item: &TimelineItem) -> Option<ToolDisclosure> {
         let presentation = item.tool?;
         let cached = self.wrap_cache.borrow();
@@ -1423,7 +1453,7 @@ impl Timeline {
                 continue;
             }
             let ranges = self.row_ranges(item, item_content_width(item, width));
-            let disclosure = self.tool_disclosure(item);
+            let disclosure = self.row_disclosure(item);
             let item_rows = entry.end.saturating_sub(entry.start);
             let first = start.saturating_sub(entry.start);
             let last = end.saturating_sub(entry.start).min(item_rows);
@@ -1590,6 +1620,11 @@ impl Timeline {
     fn invalidate_layout(&self) {
         *self.layout_cache.borrow_mut() = None;
     }
+}
+
+/// A reasoning item whose collapsed form leaves something out.
+fn is_expandable_reasoning(item: &TimelineItem) -> bool {
+    item.kind == ItemKind::Reasoning && item.text.trim_end().contains('\n')
 }
 
 fn frame_prefix_rows(kind: ItemKind) -> usize {
@@ -1905,6 +1940,34 @@ fn visual_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanding_reasoning_keeps_its_row_where_it_is_on_screen() {
+        let mut timeline = Timeline::new();
+        for number in 0..20 {
+            let _ = timeline.push(ItemKind::Notice, format!("before {number}"));
+        }
+        let reasoning = timeline
+            .push(ItemKind::Reasoning, "summary\none\ntwo\nthree\nfour")
+            .expect("reasoning");
+        for number in 0..20 {
+            let _ = timeline.push(ItemKind::Notice, format!("after {number}"));
+        }
+        assert!(timeline.focus_tool(reasoning, 80, 10));
+        let screen_row = |timeline: &Timeline| {
+            timeline
+                .view(80, 10)
+                .rows
+                .iter()
+                .position(|row| row.item_id == reasoning && row.text == "summary")
+                .expect("reasoning headline on screen")
+        };
+        let before = screen_row(&timeline);
+        assert!(timeline.toggle_focused_tool(80, 10));
+        assert_eq!(screen_row(&timeline), before);
+        assert!(timeline.toggle_focused_tool(80, 10));
+        assert_eq!(screen_row(&timeline), before);
+    }
 
     fn push_successful_tool(
         timeline: &mut Timeline,

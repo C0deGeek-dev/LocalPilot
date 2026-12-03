@@ -16761,6 +16761,68 @@ mod tests {
         assert_eq!(app.active_timeline().focused_tool(), None);
     }
 
+    fn route(app: &mut AppModel, event: Event) -> RoutedEvent {
+        let hit_map = draw_hit_map(app, 80, 24);
+        route_pointer_or_navigation(app, &event, &hit_map, &mut MouseState::default())
+    }
+
+    #[test]
+    fn a_reasoning_row_takes_the_same_focus_keys_and_prefix_click_as_a_tool() {
+        let mut app = app();
+        app.apply_runtime(RuntimeUpdate::Reasoning(
+            "summary\ndetail one\ndetail two".to_string(),
+        ));
+        let reasoning = app.active_timeline().items()[0].id;
+        let shown = |app: &AppModel| {
+            app.active_timeline()
+                .rows(80)
+                .iter()
+                .any(|row| row.text == "detail two")
+        };
+        assert!(!shown(&app));
+
+        let f8 = Event::Key(press(KeyCode::F(8), KeyModifiers::NONE));
+        assert_eq!(route(&mut app, f8.clone()), RoutedEvent::Handled);
+        assert_eq!(app.active_timeline().focused_tool(), Some(reasoning));
+        let enter = Event::Key(press(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(route(&mut app, enter), RoutedEvent::Handled);
+        assert!(shown(&app));
+
+        // A click on the row's prefix collapses it again.
+        let hit_map = draw_hit_map(&app, 80, 24);
+        let timeline = active_timeline_hits(&app, &hit_map).expect("timeline");
+        let y = timeline
+            .rows
+            .iter()
+            .find(|hit| hit.row.item_id == reasoning)
+            .expect("reasoning row")
+            .y;
+        let click = Event::Mouse(mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            timeline.timeline.x,
+            y,
+        ));
+        assert_eq!(route(&mut app, click), RoutedEvent::Handled);
+        assert!(!shown(&app));
+
+        // Hiding reasoning drops the focus, and a hidden row is not a stop.
+        app.toggle_reasoning();
+        assert_eq!(app.active_timeline().focused_tool(), None);
+        let _ = route(&mut app, f8);
+        assert_eq!(app.active_timeline().focused_tool(), None);
+    }
+
+    #[test]
+    fn one_line_reasoning_is_not_a_focus_stop() {
+        let mut app = app();
+        app.apply_runtime(RuntimeUpdate::Reasoning("only a summary".to_string()));
+        let _ = route(
+            &mut app,
+            Event::Key(press(KeyCode::F(8), KeyModifiers::NONE)),
+        );
+        assert_eq!(app.active_timeline().focused_tool(), None);
+    }
+
     #[test]
     fn successful_tool_group_uses_the_same_pointer_and_keyboard_action_seam() {
         let mut app = app();

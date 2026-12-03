@@ -596,7 +596,7 @@ fn render_quick_help(frame: &mut Frame<'_>, area: Rect, app: &AppModel) -> Optio
         "Ctrl+R      search history",
         "Ctrl+G      external editor",
         "Ctrl+S      stash / restore draft",
-        "F7 / F8     previous / next tool",
+        "F7 / F8     previous / next row",
         image_left,
         "Ctrl+L      redraw screen",
     ];
@@ -606,7 +606,7 @@ fn render_quick_help(frame: &mut Frame<'_>, area: Rect, app: &AppModel) -> Optio
             "Wheel        scroll timeline",
             image_right,
             "Drag / icon  select / expand",
-            "Enter        expand focused tool",
+            "Enter        expand focused row",
             "Ctrl+F       search messages",
             "Esc          return / stop and steer",
             "Esc Esc      clear draft",
@@ -617,7 +617,7 @@ fn render_quick_help(frame: &mut Frame<'_>, area: Rect, app: &AppModel) -> Optio
             "Page Up/Down scroll timeline",
             "Mouse        disabled",
             image_right,
-            "Enter        expand focused tool",
+            "Enter        expand focused row",
             "Ctrl+C       copy / clear / cancel / exit",
             "Ctrl+F       search messages",
             "Esc          return / stop and steer",
@@ -1990,11 +1990,11 @@ fn help_lines(
             UiRole::Foreground,
         ),
         (
-            "  F7 / F8     Focus the previous / next tool in reading order".to_string(),
+            "  F7 / F8     Focus the previous / next tool or reasoning row".to_string(),
             UiRole::Foreground,
         ),
         (
-            "  Enter       Expand or collapse the focused tool".to_string(),
+            "  Enter       Expand or collapse the focused row".to_string(),
             UiRole::Foreground,
         ),
         (
@@ -2777,7 +2777,12 @@ fn role_prefix(row: &VisualRow, theme: ThemeResolver, screen_reader: bool) -> Ve
                 }
             }
             ItemKind::Reasoning => (
-                if first { "Reasoning: " } else { "           " },
+                match (first, row.focused) {
+                    (true, true) => "Reasoning focused: ",
+                    (false, true) => "                   ",
+                    (true, false) => "Reasoning: ",
+                    (false, false) => "           ",
+                },
                 UiRole::Muted,
             ),
             ItemKind::Tool => match activity {
@@ -2899,10 +2904,31 @@ fn role_prefix(row: &VisualRow, theme: ThemeResolver, screen_reader: bool) -> Ve
                 },
             ),
         )],
-        ItemKind::Reasoning => vec![Span::styled(
-            if first { "◌ " } else { "  " },
-            theme.ui(UiRole::Muted),
-        )],
+        ItemKind::Reasoning => match disclosure.filter(|_| first) {
+            Some(value) => {
+                let marker = match (row.focused, value.expanded) {
+                    (true, true) => "▼",
+                    (true, false) => "▶",
+                    (false, true) => "▾",
+                    (false, false) => "▸",
+                };
+                vec![
+                    Span::styled("◌", theme.ui(UiRole::Muted)),
+                    Span::styled(
+                        marker,
+                        theme.ui(if row.focused {
+                            UiRole::Focus
+                        } else {
+                            UiRole::Muted
+                        }),
+                    ),
+                ]
+            }
+            None => vec![Span::styled(
+                if first { "◌ " } else { "  " },
+                theme.ui(UiRole::Muted),
+            )],
+        },
         ItemKind::Tool => {
             if let Some(group) = row.tool_group {
                 let marker = if row.focused {
@@ -8419,6 +8445,35 @@ mod tests {
             hidden.contains("the answer"),
             "surrounding items still render"
         );
+    }
+
+    #[test]
+    fn expandable_reasoning_carries_a_chevron_and_a_focus_cue() {
+        let draw = |app: &AppModel| {
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
+            terminal
+                .draw(|frame| {
+                    let _ = render(frame, app);
+                })
+                .expect("draw");
+            terminal.backend().to_string()
+        };
+        for screen_reader in [false, true] {
+            let mut app = model();
+            app.capabilities.screen_reader = screen_reader;
+            app.apply_runtime(crate::RuntimeUpdate::Reasoning(
+                "summary\ndetail".to_string(),
+            ));
+            let id = app.active_timeline().items()[0].id;
+            let (plain, focused) = if screen_reader {
+                ("Reasoning: summary", "Reasoning focused: summary")
+            } else {
+                ("◌▸summary", "◌▶summary")
+            };
+            assert!(draw(&app).contains(plain), "{}", draw(&app));
+            assert!(app.active_timeline_mut().focus_tool(id, 80, 24));
+            assert!(draw(&app).contains(focused), "{}", draw(&app));
+        }
     }
 
     #[test]

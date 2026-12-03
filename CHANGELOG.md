@@ -6,6 +6,10 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **Reasoning rows can be opened in full-screen chat.** A reasoning block showed
+  its first line and nothing expanded it. One that holds more now carries a
+  chevron and takes the same F7/F8, Enter and prefix click as a tool row, and
+  timeline search expands it on a match. LocalHub#309.
 - **A `/model` switch sizes the session for the model it switched to.** The
   switch left the context capacity unknown for the rest of the session, which
   held the work envelope at its small tier, and the context budget stayed that

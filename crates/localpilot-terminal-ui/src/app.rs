@@ -6434,11 +6434,10 @@ impl AppModel {
         let _ = projection
             .timeline
             .expand_success_group_containing(point.item_id);
-        let collapsed_tool = projection
-            .timeline
-            .item(point.item_id)
-            .is_some_and(|item| item.kind == ItemKind::Tool && !item.expanded);
-        if collapsed_tool {
+        let collapsed = projection.timeline.item(point.item_id).is_some_and(|item| {
+            matches!(item.kind, ItemKind::Tool | ItemKind::Reasoning) && !item.expanded
+        });
+        if collapsed {
             let _ = projection.timeline.set_expanded(point.item_id, true);
         }
         let _ = projection.timeline.hold_at(point);
@@ -10486,6 +10485,26 @@ mod tests {
             .rows(80)
             .iter()
             .any(|row| row.text == "needle after preview"));
+    }
+
+    #[test]
+    fn searching_reasoning_expands_a_match_below_its_first_line() {
+        let mut app = model();
+        app.apply_runtime(RuntimeUpdate::Reasoning(
+            "summary\nneedle in the detail".to_string(),
+        ));
+        let id = app.active_timeline().items()[0].id;
+        assert!(!app.active_timeline().item(id).expect("reasoning").expanded);
+
+        app.open_timeline_search("needle in the detail".to_string());
+
+        assert_eq!(app.timeline_search().map(|search| search.total), Some(1));
+        assert!(app.active_timeline().item(id).expect("reasoning").expanded);
+        assert!(app
+            .active_timeline()
+            .rows(80)
+            .iter()
+            .any(|row| row.text == "needle in the detail"));
     }
 
     #[test]
