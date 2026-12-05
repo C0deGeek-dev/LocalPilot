@@ -105,7 +105,7 @@ insta = "=1.47.2"
 # because v4 also requires edition 2024.
 # Shared LocalX eval primitives (scorecard contract, blind judge, ablation,
 # gated check runner, verify detection). Pinned by rev per the exact-pin policy.
-localx-eval-core = { git = "https://github.com/C0deGeek-dev/localx-llama.git", rev = "7f52ff1edf2687bd1da74c3c1f001416259c29e2" }
+localx-eval-core = { git = "https://github.com/C0deGeek-dev/localx-llama.git", rev = "836fe08e144752919ccc9bb7de6b59be1535971d" }
 keyring = { version = "=3.6.3", default-features = false, features = [
     "windows-native",
 ] }
