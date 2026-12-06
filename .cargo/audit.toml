@@ -1,4 +1,8 @@
 [advisories]
-# No exceptions. Unmaintained/unsound advisories accepted for LocalPilot are
-# listed, with their rationale, in deny.toml.
-ignore = []
+# Only RUSTSEC-2026-0620 is ignored here. Every accepted advisory, with its
+# rationale, is listed in deny.toml; the unmaintained/unsound ones stay visible
+# to cargo audit on purpose.
+ignore = [
+    # See deny.toml for the rationale (LocalHub#313).
+    "RUSTSEC-2026-0620",
+]
