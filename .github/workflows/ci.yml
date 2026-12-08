@@ -20,16 +20,23 @@ env:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}${{ matrix.partition && format(' {0}', matrix.partition) || '' }})
     runs-on: ${{ matrix.os }}
-    # Windows' full process-heavy suite takes over 40 minutes before the TUI
-    # and embedded workspace finish. Keep test/step deadlines separate from
-    # this whole-job budget; Linux and macOS retain their existing cap.
+    # Windows' process-heavy suite filled its 60-minute budget in one job (53 to
+    # 59 minutes green, cancelled at the ceiling on a slow runner), so it runs as
+    # two jobs: partition 1/2 lints and runs half the workspace suite, partition
+    # 2/2 runs the other half and every step after it. Linux and macOS stay one
+    # job each with their existing cap.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: windows-latest
+            partition: 1/2
+          - os: windows-latest
+            partition: 2/2
 
     steps:
       - uses: actions/checkout@v6
@@ -105,8 +112,10 @@ jobs:
               sleep 5
             done ) >/dev/null 2>&1 &
           disown
-      - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: matrix.partition != '2/2'
+        run: cargo fmt --check
+      - if: matrix.partition != '2/2'
+        run: cargo clippy --workspace --all-targets -- -D warnings
       # Disk headroom before and after the heaviest step: the failure mode this
       # guards is the runner filling its disk and dying without uploading logs,
       # so the evidence has to be printed while the machine is still healthy.
@@ -116,7 +125,7 @@ jobs:
       # `cargo test --workspace`. nextest does not run doctests, so run those too.
       #
       - if: runner.os != 'Linux'
-        run: cargo nextest run --workspace
+        run: cargo nextest run --workspace ${{ matrix.partition && format('--partition count:{0}', matrix.partition) || '' }}
       # The Linux legs wedged to the job ceiling, with the log lost, from the
       # 2026-07-08 runner rollout until 2026-07-26. The cause was not the
       # resource pressure it looked like: the process-group reap in
@@ -365,39 +374,47 @@ jobs:
       - if: runner.os == 'Linux' && steps.nextest-linux.outcome != 'success'
         shell: bash
         run: echo "::error::linux nextest step did not succeed (wedge or failures — see nextest-wedge-log)"; exit 1
-      - run: df -h .
+      - if: matrix.partition != '1/2'
+        run: df -h .
         shell: bash
       # Per-step ceilings so a wedge names its step instead of eating the
       # 45-minute job ceiling with its log lost. Generous vs green-run times
       # (each step is minutes warm); only a storm trips them.
-      - run: cargo test --doc --workspace
+      - if: matrix.partition != '1/2'
+        run: cargo test --doc --workspace
         timeout-minutes: 15
-      - run: cargo check --workspace
+      - if: matrix.partition != '1/2'
+        run: cargo check --workspace
         timeout-minutes: 10
       # The vendored LocalMind engine is its own workspace; run its suite so a
       # broken vendored test fails this build and the pinned commit's behavior
       # stays verified on every OS. This is a second full-workspace build —
       # the heaviest post-suite step, covered by the job-wide Linux
       # containment above.
-      - run: cargo nextest run --workspace --manifest-path external/localmind/Cargo.toml
+      - if: matrix.partition != '1/2'
+        run: cargo nextest run --workspace --manifest-path external/localmind/Cargo.toml
         timeout-minutes: 20
-      - run: cargo test --doc --workspace --manifest-path external/localmind/Cargo.toml
+      - if: matrix.partition != '1/2'
+        run: cargo test --doc --workspace --manifest-path external/localmind/Cargo.toml
         timeout-minutes: 15
       # The interactive TUI (`chat`) is behind an opt-in feature; lint, build, and
       # test it here so the full-screen terminal host is covered on every OS.
-      - run: cargo clippy -p localpilot --features tui --all-targets -- -D warnings
+      - if: matrix.partition != '1/2'
+        run: cargo clippy -p localpilot --features tui --all-targets -- -D warnings
         timeout-minutes: 15
-      - run: cargo build -p localpilot --features tui
+      - if: matrix.partition != '1/2'
+        run: cargo build -p localpilot --features tui
         timeout-minutes: 15
       # The shipped Windows binary enables the credential-manager backend.
       # Compile that public feature directly so its passthrough cannot rot.
       - run: cargo check -p localpilot --features keychain
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.partition != '1/2'
         timeout-minutes: 15
       # Run the binary's own unit tests under the TUI feature (the full-screen
       # host's tests live here). Scoped to the bin: the integration tests
       # under tests/ are not feature-dependent and already run in the workspace step.
-      - run: cargo nextest run -p localpilot --features tui --bin localpilot
+      - if: matrix.partition != '1/2'
+        run: cargo nextest run -p localpilot --features tui --bin localpilot
         timeout-minutes: 15
 
   windows-release-compiler:
