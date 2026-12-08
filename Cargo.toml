@@ -105,7 +105,7 @@ insta = "=1.47.2"
 # because v4 also requires edition 2024.
 # Shared LocalX eval primitives (scorecard contract, blind judge, ablation,
 # gated check runner, verify detection). Pinned by rev per the exact-pin policy.
-localx-eval-core = { git = "https://github.com/C0deGeek-dev/localx-llama.git", rev = "5a6ceafb555a4e00abf49fcd5ff3dca94da0e712" }
+localx-eval-core = { git = "https://github.com/C0deGeek-dev/localx-llama.git", rev = "7ed4088aed315ccb06e914e21726334b8805eaa9" }
 keyring = { version = "=3.6.3", default-features = false, features = [
     "windows-native",
 ] }
@@ -131,7 +131,7 @@ flate2 = "=1.0.35"
 reqwest = { version = "=0.12.11", features = ["json", "stream", "rustls-tls"], default-features = false }
 schemars = "=0.8.21"
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.150"
+serde_json = "=1.0.157"
 # Maintained YAML organization fork; Rust 1.89 compatible. Configuration uses
 # Figment's TOML/env providers, not its legacy serde_yaml feature.
 yaml_serde = "=0.10.7"
