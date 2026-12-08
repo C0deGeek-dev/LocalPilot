@@ -2,6 +2,39 @@
 
 This file starts the decision log. Add new records at the top.
 
+## ADR-0297: Pages Fit The Context Bound, Read-Backs Never Spill, And Unrestricted Runs Unmeasured Commands With A Warning
+
+**Status:** accepted · **Date:** 2026-12-08. Amends ADR-0248 and ADR-0252.
+
+**Context.** A local-model session reading two large Lua files went nowhere.
+`read_file` filled its page up to the byte bound and then appended the
+continuation note, so every page passed the context bound by a few bytes. The
+dispatch seam cut and spilled it, and the model fetched each page again with
+`read_tool_output`. When context pressure lowered the bound, the read-back
+itself was cut and spilled under a new id, and the model chased the same text
+through new ids. A start line past the end returned an empty result, which the
+model retried until the repeat guard stopped the turn. In a folder without a
+Git repository, the model's extraction script was refused for having no diff
+baseline, even with the unrestricted profile. Tab characters in tool output
+reached the terminal, where each one moved the cursor to a tab stop while the
+buffer counted one cell, which left stale text on screen.
+
+**Decision.** A file read's byte bound never exceeds the context bound, and a
+page reserves room for its continuation note. `read_tool_output` pages itself
+within the context bound and names the next `start_line`; the dispatch seam
+never bounds or retains a read-back again. A start line past the end returns a
+note with the line count. Under the unrestricted profile, a command that could
+change files without a diff baseline runs, and the user is warned that its
+changes are not measured against the work limits; other profiles keep the
+ADR-0248 refusal, and ADR-0252 still prepares only an effectively empty root.
+The full-screen terminal draws any cell holding a control character as a
+space; the text keeps its tabs.
+
+**Consequences.** A read-back larger than the context bound now takes several
+pages instead of one 64 KiB slice. Unrestricted sessions in a folder without
+Git get no work-limit accounting for opaque commands, which is what that profile
+asks for. A tab shows as one column in the terminal.
+
 ## ADR-0296: Windows Binaries Link The C Runtime Statically; The Installer Offers Microsoft's Runtime For llama.cpp
 
 **Status:** accepted · **Date:** 2026-11-26. Applies to LocalPilot, LocalBox,

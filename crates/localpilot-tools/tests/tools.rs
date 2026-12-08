@@ -155,7 +155,7 @@ async fn implicit_page_past_eof_does_not_claim_an_unseen_range() {
         .split_once("output:\n")
         .unwrap()
         .1
-        .is_empty());
+        .starts_with("[end of file] Line 3 is past the end: the file has 2 lines"));
     assert!(result.touches.is_empty());
 }
 

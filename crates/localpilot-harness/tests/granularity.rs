@@ -1657,7 +1657,7 @@ async fn without_a_diff_baseline_read_only_shell_runs_and_a_write_says_why() {
             .tool_call("write", "run_shell", json!({"command":write}))
             .text("done"),
     );
-    let mut agent = runtime(dir.path(), provider, Profile::Unrestricted, None);
+    let mut agent = runtime(dir.path(), provider, Profile::Bypass, None);
     let (_, events) = turn(&mut agent).await;
     for id in ["echo", "chain"] {
         assert!(
@@ -1671,6 +1671,37 @@ async fn without_a_diff_baseline_read_only_shell_runs_and_a_write_says_why() {
         "a command that could write is refused with its cause and the way out"
     );
     assert!(!dir.path().join("b.txt").exists());
+}
+
+#[tokio::test]
+async fn unrestricted_without_a_diff_baseline_warns_and_runs_the_write() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "before\n").unwrap();
+    let write = if cfg!(windows) {
+        "Set-Content -LiteralPath b.txt -Value x"
+    } else {
+        ": > b.txt"
+    };
+    let provider = Arc::new(
+        FakeProvider::new()
+            .tool_call("write", "run_shell", json!({"command":write}))
+            .text("done"),
+    );
+    let mut agent = runtime(dir.path(), provider, Profile::Unrestricted, None);
+    let (_, events) = turn(&mut agent).await;
+    assert!(
+        events.iter().any(
+            |e| matches!(e, RuntimeEvent::Warning(message) if message.contains("not measured"))
+        ),
+        "the user is told the command runs unmeasured"
+    );
+    assert!(
+        events.iter().any(
+            |e| matches!(e, RuntimeEvent::ToolFinished { id, is_error: false, .. } if id == "write")
+        ),
+        "unrestricted runs the command instead of refusing it"
+    );
+    assert!(dir.path().join("b.txt").exists());
 }
 
 #[tokio::test]

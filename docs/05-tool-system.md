@@ -5,9 +5,11 @@
 Production hosts supply the shared automatic work profile. An implicit
 `read_file` request is authorized before any content inspection, then serves
 complete lines within the active line and byte bounds. A partial page names the
-actual returned range and a copyable JSON call for the next page. Small files
-that fit both bounds are still returned whole. A line too large to fit the byte
-bound, an explicit over-cap range, or an unbounded `read_tool_output` request
+actual returned range and a copyable JSON call for the next page; the page and
+that note fit the context bound together, so a page is never cut and spilled.
+A start line past the end returns a note with the file's line count, not an
+empty result. Small files that fit both bounds are still returned whole. A line
+too large to fit the byte bound is served cut, and an explicit over-cap range
 still receives a refusal with an exact bounded retry call. Missing files report
 ordinary authorized I/O errors. Every call remains observable by the repeat
 guard; repeating the same successful page can also stop for no progress.
@@ -514,6 +516,14 @@ Rules:
 Reads back the full retained output of an earlier tool call that was truncated
 in context, by its retention id, optionally a line range. No new side effect:
 the output was captured under the permission decision that produced it.
+
+Rules:
+
+- a read-back is one page of complete lines within the current context bound,
+  with a note naming the next `start_line` when more remains
+- the dispatch seam never bounds or retains a read-back again, so paging never
+  spills it under a new id
+- a start line past the end returns a note with the output's line count
 
 ### `fetch`
 

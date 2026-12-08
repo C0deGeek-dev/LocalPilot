@@ -359,6 +359,24 @@ pub struct HitMap {
 
 #[must_use]
 pub fn render(frame: &mut Frame<'_>, app: &AppModel) -> HitMap {
+    let hit_map = render_body(frame, app);
+    blank_control_cells(frame.buffer_mut());
+    hit_map
+}
+
+/// A control character must never reach the terminal: a tab moves the real
+/// cursor to the next tab stop while the buffer counts one cell, so the rest
+/// of the row lands in the wrong columns and is never repainted. Text keeps
+/// its tabs (copy is unchanged); only the drawn cell shows a space.
+fn blank_control_cells(buffer: &mut ratatui::buffer::Buffer) {
+    for cell in &mut buffer.content {
+        if cell.symbol().contains(char::is_control) {
+            cell.set_symbol(" ");
+        }
+    }
+}
+
+fn render_body(frame: &mut Frame<'_>, app: &AppModel) -> HitMap {
     let area = frame.area();
     frame.render_widget(
         Block::default().style(theme(app).ui(UiRole::Background)),
@@ -6189,6 +6207,30 @@ mod tests {
             )),
         ));
         assert!(app.apply_runtime_for(peer, crate::RuntimeUpdate::Stopped(crate::StopState::Done),));
+    }
+
+    #[test]
+    fn a_tab_in_timeline_text_never_reaches_the_terminal() {
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).expect("test terminal");
+        let mut app = model();
+        app.apply_runtime(crate::RuntimeUpdate::Text(
+            "\t\t\t\t[\"0.41:0.37\"] = 378,\t-- Zoram'gar Outpost".into(),
+        ));
+        terminal
+            .draw(|frame| {
+                let _ = render(frame, &app);
+            })
+            .expect("draw tabbed text");
+        let buffer = terminal.backend().buffer();
+        assert!(
+            buffer
+                .content
+                .iter()
+                .all(|cell| !cell.symbol().contains(char::is_control)),
+            "a control character in a cell moves the real cursor away from the buffer's column"
+        );
+        assert!(terminal.backend().to_string().contains("Zoram'gar Outpost"));
     }
 
     #[test]

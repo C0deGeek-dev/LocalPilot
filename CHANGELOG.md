@@ -6,6 +6,30 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **A file read no longer comes back twice.** A `read_file` page filled its
+  byte bound and then added its continuation note, so it passed the context
+  bound by a few bytes, was cut and saved, and the model fetched it again with
+  `read_tool_output`. The page and its note now fit the bound together.
+  ADR-0297.
+- **`read_tool_output` can no longer loop.** Under a lowered context bound a
+  read-back was cut and saved under a new id, and the model chased the same
+  text through new ids. A read-back now pages itself and names the next
+  `start_line`. ADR-0297.
+- **Reading past the end says so.** A `start_line` past the end of a file or a
+  saved output returned nothing, which a model retried until the repeat guard
+  stopped it. It now returns a note with the line count. ADR-0297.
+- **Unrestricted runs scripts in a folder without Git.** A command that could
+  change files was refused when the workspace had no Git baseline. Under the
+  unrestricted profile it now runs with a warning that its changes are not
+  measured; other profiles keep the refusal. ADR-0297.
+- **Tabs no longer scramble the full-screen terminal.** A tab in tool output
+  moved the cursor to a tab stop while the screen model counted one column,
+  which left stale text on screen. Such a cell is now drawn as a space; copied
+  text keeps its tabs. ADR-0297.
+- **Tests no longer read the user's global instruction file.** The context
+  inventory, the project-instructions hook tests and the ingest budget tests
+  picked up `~/.localpilot/AGENTS.md` on a machine that has one.
+
 - **`/think` can show all reasoning.** It only hid or showed the rows. It now
   cycles through hidden, full and first line only, which stays the default, and
   the notice names the state. LocalHub#309.

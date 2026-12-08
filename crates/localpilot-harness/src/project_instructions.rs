@@ -45,15 +45,9 @@ pub struct ProjectInstructionsContext {
 
 impl ProjectInstructionsContext {
     /// Discover and merge the project's instruction files rooted at `root`,
-    /// capping the injected text at `char_budget` characters.
-    #[must_use]
-    pub fn new(root: &Path, char_budget: usize) -> Self {
-        Self::with_paths_in_play(root, char_budget, PathsInPlay::new())
-    }
-
-    /// [`ProjectInstructionsContext::new`] sharing the session's set of files in
-    /// play, so path-scoped instructions can be matched against what the session
-    /// has actually touched.
+    /// capping the injected text at `char_budget` characters and sharing the
+    /// session's set of files in play, so path-scoped instructions can be
+    /// matched against what the session has actually touched.
     #[must_use]
     pub fn with_paths_in_play(root: &Path, char_budget: usize, paths_in_play: PathsInPlay) -> Self {
         Self::with_context(
@@ -253,6 +247,13 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
+    /// A hook over the workspace's own files only, so a global
+    /// `~/.localpilot` instruction file on the test machine cannot leak in.
+    fn local(root: &Path, char_budget: usize, paths: PathsInPlay) -> ProjectInstructionsContext {
+        let context = ContextDiscovery::new(root).with_global_dir(None).discover();
+        ProjectInstructionsContext::with_context(root, context, char_budget, paths)
+    }
+
     fn write(root: &Path, rel: &str, contents: &str) {
         let path = root.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -262,7 +263,7 @@ mod tests {
     #[test]
     fn no_block_when_workspace_has_no_instruction_files() {
         let dir = tempfile::tempdir().unwrap();
-        let ctx = ProjectInstructionsContext::new(dir.path(), 8_000);
+        let ctx = local(dir.path(), 8_000, PathsInPlay::new());
         assert!(!ctx.has_instructions());
         assert!(ctx.context_for("anything").is_none());
     }
@@ -271,7 +272,7 @@ mod tests {
     fn injects_claude_md_text() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("CLAUDE.md"), "use four-space indent").unwrap();
-        let ctx = ProjectInstructionsContext::new(dir.path(), 8_000);
+        let ctx = local(dir.path(), 8_000, PathsInPlay::new());
         let block = ctx.context_for("hi").expect("an instruction block");
         assert!(block.contains("use four-space indent"));
         assert!(block.contains("authoritative"));
@@ -282,7 +283,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let big = "x".repeat(5_000);
         std::fs::write(dir.path().join("CLAUDE.md"), &big).unwrap();
-        let ctx = ProjectInstructionsContext::new(dir.path(), 500);
+        let ctx = local(dir.path(), 500, PathsInPlay::new());
         let block = ctx.context_for("hi").unwrap();
         assert!(block.contains("truncated at 500 chars"));
         // Bounded well under the raw size (budget + header + marker).
@@ -297,7 +298,7 @@ mod tests {
             "deploy with sk-ant-api03-AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJKKKKLLLL",
         )
         .unwrap();
-        let block = ProjectInstructionsContext::new(dir.path(), 8_000)
+        let block = local(dir.path(), 8_000, PathsInPlay::new())
             .context_for("hi")
             .unwrap();
         assert!(
@@ -319,7 +320,7 @@ mod tests {
         write(dir.path(), "src/main.rs", "fn main() {}");
 
         let paths = PathsInPlay::new();
-        let ctx = ProjectInstructionsContext::with_paths_in_play(dir.path(), 8_000, paths.clone());
+        let ctx = local(dir.path(), 8_000, paths.clone());
 
         // Nothing in play: the general instructions inject, the scoped one does not.
         let block = ctx.context_for("what does this project do?").unwrap();
@@ -348,7 +349,7 @@ mod tests {
         );
         write(dir.path(), "src/app.ts", "export const x = 1;");
 
-        let ctx = ProjectInstructionsContext::new(dir.path(), 8_000);
+        let ctx = local(dir.path(), 8_000, PathsInPlay::new());
         assert!(ctx.context_for("tidy up the codebase").is_none());
         let block = ctx
             .context_for("fix the types in src/app.ts please")
@@ -364,7 +365,7 @@ mod tests {
             ".github/instructions/all.instructions.md",
             "Write tests for every change.",
         );
-        let block = ProjectInstructionsContext::new(dir.path(), 8_000)
+        let block = local(dir.path(), 8_000, PathsInPlay::new())
             .context_for("anything")
             .expect("an unscoped instruction file applies");
         assert!(block.contains("Write tests for every change"));

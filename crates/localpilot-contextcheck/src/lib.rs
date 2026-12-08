@@ -127,14 +127,16 @@ fn tokens_of(text: &str) -> usize {
 
 /// Build the authored-context inventory for the project rooted at `root`.
 ///
-/// `home` is the user's home directory (for global skills); `trusted` gates the
+/// `home` is the user's home directory (for global skills and global
+/// instruction files); `trusted` gates the
 /// project skill overlay, mirroring the skills discovery contract. `system_prompt`
 /// is the composed system prompt when the caller can supply it (the harness
 /// builds it from the tool registry); pass `None` to omit that layer.
 ///
-/// Instruction discovery matches the live harness exactly
-/// (`ContextDiscovery::new(root).discover()`), so the inventory reflects what a
-/// session would actually assemble. Every body is redacted at construction.
+/// Instruction discovery uses the live harness seam (`ContextDiscovery`) with
+/// the global layer read from `home`, so the inventory reflects what a session
+/// would assemble and a caller without a home sees no global layer. Every body
+/// is redacted at construction.
 #[must_use]
 pub fn inventory(
     root: &Path,
@@ -158,7 +160,9 @@ pub fn inventory(
     // Instruction files, matching the harness discovery seam so the inventory
     // cannot drift from the session. The seam yields only the specific
     // instruction filenames, so reserved runtime files are excluded here.
-    let project = ContextDiscovery::new(root).discover();
+    let project = ContextDiscovery::new(root)
+        .with_global_dir(home.map(|home| home.join(".localpilot")))
+        .discover();
     for file in project.files {
         let body = redact(&file.body);
         let tokens = tokens_of(&body);

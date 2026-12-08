@@ -100,9 +100,6 @@ fn paths_detail(input: &Value, prefix: &str) -> String {
 /// Cap on a typed host presentation before truncation. Model-facing text is
 /// retained and bounded only at the registry seam.
 pub(crate) const MAX_OUTPUT_BYTES: usize = 64 * 1024;
-/// Bound on the slice a single `read_tool_output` call returns. The full output
-/// is already retained, so this is a non-lossy display bound, not a data cap.
-const MAX_READBACK_BYTES: usize = 64 * 1024;
 
 /// Soft cap on a single `write_file` payload. A write larger than this risks
 /// being truncated in transit (an oversized tool call can arrive as malformed
@@ -130,24 +127,82 @@ pub(crate) fn cap(text: String) -> ToolOutput {
     ToolOutput::ok(text)
 }
 
-/// Bound the slice a `read_tool_output` call returns. The full output stays
-/// retained under the call id, so this truncation loses nothing — it only keeps
-/// a single read-back from flooding the context, and points the model at the
-/// line-range parameters to page further. `read_tool_output` bounds itself
-/// because the registry seam deliberately does not re-bound it.
-fn bound_readback(text: String) -> ToolOutput {
-    if text.len() <= MAX_READBACK_BYTES {
-        return ToolOutput::ok(text);
+/// Read-back bound for a direct call outside the registry, which otherwise
+/// passes its own context bound.
+const READBACK_FALLBACK_BYTES: usize = 16 * 1024;
+
+/// Says plainly that a requested start line lies past the end, so a model
+/// asking for more gets a fact instead of an empty result it may retry.
+fn past_end_note(start: usize, total: usize, what: &str) -> String {
+    format!("[end of {what}] Line {start} is past the end: the {what} has {total} lines, so there is nothing more to read.")
+}
+
+/// One page of a retained output, bounded to `max_bytes` including its
+/// continuation note. The full output stays retained, so the page loses
+/// nothing: the note names the next `start_line`. The registry never bounds a
+/// read-back again, so paging can never spill it under a new id.
+fn bound_readback(
+    id: &str,
+    full: &str,
+    start_line: Option<usize>,
+    end_line: Option<usize>,
+    max_bytes: usize,
+) -> ToolOutput {
+    if start_line.is_none() && end_line.is_none() && full.len() <= max_bytes {
+        return ToolOutput::ok(full.to_string());
     }
-    let mut end = MAX_READBACK_BYTES;
-    while !text.is_char_boundary(end) {
-        end -= 1;
+    let total = full.lines().count();
+    let first = start_line.unwrap_or(1).max(1);
+    if first > total {
+        return ToolOutput::ok(past_end_note(first, total, "output"));
     }
-    let mut out = text[..end].to_string();
-    out.push_str(
-        "\n... [read-back truncated; the full output is still retained — narrow start_line/end_line to page further]",
-    );
-    ToolOutput::ok(out)
+    let last = end_line.unwrap_or(total).min(total);
+    let note = |shown_end: usize, cut: bool| {
+        let mut arguments =
+            serde_json::json!({ "id": id, "start_line": shown_end.saturating_add(1) });
+        if let Some(end) = end_line {
+            arguments["end_line"] = serde_json::json!(end);
+        }
+        let what = if cut {
+            format!("Line {first} is longer than the {max_bytes}-byte bound; its start is shown (line cut)")
+        } else {
+            format!("Returned lines {first}–{shown_end} of {total}; the rest is still retained")
+        };
+        format!(
+            "\n\n[bounded read-back] {what}. Retry with: {}",
+            serde_json::json!({ "name": "read_tool_output", "arguments": arguments })
+        )
+    };
+    let budget = max_bytes
+        .saturating_sub(note(last, false).len().max(note(first, true).len()))
+        .max(1);
+    let mut page = String::new();
+    let mut shown_end = first - 1;
+    for line in full.lines().skip(first - 1).take(last + 1 - first) {
+        let needed = line.len() + usize::from(!page.is_empty());
+        if page.len() + needed > budget {
+            break;
+        }
+        if !page.is_empty() {
+            page.push('\n');
+        }
+        page.push_str(line);
+        shown_end += 1;
+    }
+    let cut = shown_end < first;
+    if cut {
+        let line = full.lines().nth(first - 1).unwrap_or_default();
+        let mut end = budget.min(line.len());
+        while !line.is_char_boundary(end) {
+            end -= 1;
+        }
+        page.push_str(&line[..end]);
+        shown_end = first;
+    }
+    if shown_end < last || cut {
+        page.push_str(&note(shown_end, cut));
+    }
+    ToolOutput::ok(page)
 }
 
 /// Heuristic: does this byte slice look like binary (non-text) data?
@@ -696,13 +751,17 @@ impl Tool for ReadFile {
         let text = String::from_utf8(bytes)
             .map_err(|e| ToolError::Failed(format!("{}: {e}", path.display())))?;
         let total = text.lines().count();
+        if let Some(start) = input
+            .start_line
+            .map(|start| start.max(1))
+            .filter(|start| *start > total && !byte_limited)
+        {
+            return Ok(cap(past_end_note(start, total, "file")));
+        }
         let mut continuation = None;
         if let Some(limits) = limits {
             let start = input.start_line.unwrap_or(1).max(1);
             let available = total.saturating_sub(start - 1);
-            if available == 0 && input.start_line.is_some() && !byte_limited {
-                return Ok(cap(String::new()));
-            }
             let returned = available.min(limits.max_lines);
             if byte_limited || available > returned {
                 if returned == 0 {
@@ -777,10 +836,34 @@ fn bounded_page(
 ) -> Result<ToolOutput, ToolError> {
     let failed = |e: std::io::Error| ToolError::Failed(format!("{}: {e}", path.display()));
     let max_lines = limits.max_lines.max(1);
-    let max_bytes = limits.max_bytes.max(1);
     let start = input.start_line.unwrap_or(1).max(1);
     let page_end = start.saturating_add(max_lines - 1);
     let last_wanted = input.end_line.map_or(page_end, |end| end.min(page_end));
+    let continuation_note = |end: usize, cut: bool| {
+        let mut next = original_input.clone();
+        next["start_line"] = serde_json::json!(end.saturating_add(1));
+        if next.get("end_line").is_some() {
+            next.as_object_mut().map(|object| object.remove("end_line"));
+        }
+        let hint = crate::bounded_read_hint("read_file", &next, max_lines);
+        if cut {
+            format!(
+                "\n\n[bounded read] Line {start} is longer than the {}-byte read limit; its start is shown (line cut). {hint}",
+                limits.max_bytes
+            )
+        } else {
+            format!("\n\n[bounded read] Returned lines {start}–{end}; more content remains. {hint}")
+        }
+    };
+    // The page and its continuation note fit the context bound together, so a
+    // full page is never cut and spilled after the fact.
+    let reserve = continuation_note(last_wanted, false)
+        .len()
+        .max(continuation_note(start, true).len());
+    let max_bytes = limits
+        .max_bytes
+        .min(limits.output_bytes.saturating_sub(reserve))
+        .max(1);
     let mut sample = Vec::new();
     std::fs::File::open(path)
         .map_err(failed)?
@@ -796,11 +879,10 @@ fn bounded_page(
     }
     let mut reader = std::io::BufReader::new(std::fs::File::open(path).map_err(failed)?);
     let mut line = Vec::new();
-    for _ in 1..start {
+    for skipped in 1..start {
         line.clear();
         if reader.read_until(b'\n', &mut line).map_err(failed)? == 0 {
-            // Past the end of the file: nothing to return, as for any range.
-            return Ok(cap(String::new()));
+            return Ok(cap(past_end_note(start, skipped - 1, "file")));
         }
     }
     let mut page: Vec<u8> = Vec::new();
@@ -839,7 +921,11 @@ fn bounded_page(
         returned += 1;
     }
     if returned == 0 {
-        return Ok(cap(String::new()));
+        return Ok(cap(if input.start_line.is_some() {
+            past_end_note(start, start - 1, "file")
+        } else {
+            String::new()
+        }));
     }
     let end = start + returned - 1;
     let text = String::from_utf8(page)
@@ -849,27 +935,7 @@ fn bounded_page(
     } else {
         text.lines().collect::<Vec<_>>().join("\n")
     };
-    let continuation = if more {
-        let mut next = original_input.clone();
-        next["start_line"] = serde_json::json!(if cut { start + 1 } else { end + 1 });
-        if next.get("end_line").is_some() {
-            next.as_object_mut().map(|object| object.remove("end_line"));
-        }
-        let note = if cut {
-            format!(
-                "\n\n[bounded read] Line {start} is longer than the {max_bytes}-byte read limit; its start is shown (line cut). {}",
-                crate::bounded_read_hint("read_file", &next, max_lines)
-            )
-        } else {
-            format!(
-                "\n\n[bounded read] Returned lines {start}–{end}; more content remains. {}",
-                crate::bounded_read_hint("read_file", &next, max_lines)
-            )
-        };
-        Some(note)
-    } else {
-        None
-    };
+    let continuation = more.then(|| continuation_note(end, cut));
     let touch = if input.start_line.is_none() && input.end_line.is_none() && !more {
         FileTouch::whole(path, TouchOp::Read)
     } else {
@@ -1820,6 +1886,14 @@ impl Tool for ReadToolOutput {
         Ok(Vec::new())
     }
     async fn invoke(&self, input: Value, ctx: &ToolContext<'_>) -> Result<ToolOutput, ToolError> {
+        self.invoke_with_file_read_limits(input, ctx, None).await
+    }
+    async fn invoke_with_file_read_limits(
+        &self,
+        input: Value,
+        ctx: &ToolContext<'_>,
+        limits: Option<FileReadLimits>,
+    ) -> Result<ToolOutput, ToolError> {
         let input: ReadToolOutputInput = parse_input(&input)?;
         let Some(retention) = ctx.retention else {
             return Err(ToolError::Failed(
@@ -1832,23 +1906,13 @@ impl Tool for ReadToolOutput {
             .ok_or_else(|| {
                 ToolError::Failed(format!("no retained output under id {}", input.id))
             })?;
-        let selected = match (input.start_line, input.end_line) {
-            (None, None) => full,
-            (start, end) => {
-                let start = start.unwrap_or(1).max(1);
-                let end = end.unwrap_or(usize::MAX);
-                full.lines()
-                    .enumerate()
-                    .filter(|(i, _)| {
-                        let line = i + 1;
-                        line >= start && line <= end
-                    })
-                    .map(|(_, l)| l)
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
-        };
-        Ok(bound_readback(selected))
+        Ok(bound_readback(
+            &input.id,
+            &full,
+            input.start_line,
+            input.end_line,
+            limits.map_or(READBACK_FALLBACK_BYTES, |limits| limits.output_bytes),
+        ))
     }
 }
 

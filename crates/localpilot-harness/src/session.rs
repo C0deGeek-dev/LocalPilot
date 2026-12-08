@@ -1946,11 +1946,7 @@ impl SessionRuntime {
         {
             return Some("work envelope: a bounded write was refused, so opaque shell/background commands that could write are blocked until this turn ends; nothing was run. Read-only commands (listing, reading, searching) still run; a command that runs a script or interpreter, such as a syntax check through pwsh -Command or python -c, cannot be proven read-only and stays blocked, so do not retry it in another shape. Keep the work already done, check it with read_file or search_text, then stop and report what remains and which check the user should run".to_string());
         }
-        if self.sizing_caps().is_some()
-            && self.work_diff_baseline.is_none()
-            && matches!(name, "run_shell" | "run_background")
-            && !(name == "run_shell" && localpilot_tools::shell_call_is_read_only(input))
-        {
+        if self.runs_unmeasured(name, input) && self.engine.profile() != Profile::Unrestricted {
             return Some("work envelope: this command could change files, and the workspace has no repository diff baseline to measure that against (it is not a git repository, has no commit yet, or holds an undeclared nested repository). Read-only commands still run. Use bounded file tools for edits and the automatic verification gate for checks, or run `git init` and commit so the step has a baseline".to_string());
         }
         let contract = self.tools.get(name)?.contract();
@@ -1967,6 +1963,15 @@ impl SessionRuntime {
             self.config.enforce_prior_read,
         )
         .err()
+    }
+
+    /// A command that could change files while the work envelope has no diff
+    /// baseline to measure it against.
+    fn runs_unmeasured(&self, name: &str, input: &serde_json::Value) -> bool {
+        self.sizing_caps().is_some()
+            && self.work_diff_baseline.is_none()
+            && matches!(name, "run_shell" | "run_background")
+            && !(name == "run_shell" && localpilot_tools::shell_call_is_read_only(input))
     }
 
     /// Prepare before the first write, including turns without a work envelope.
@@ -6220,6 +6225,13 @@ impl SessionRuntime {
                 // a schema-aware error when readable errors are on. A valid call
                 // dispatches byte-unchanged, exactly as before. Repaired and invalid
                 // are mutually exclusive outcomes of the one validate-or-repair pass.
+                if matches!(decision, PreDispatch::Proceed { .. })
+                    && self.runs_unmeasured(name, projected_input)
+                {
+                    let _ = events.send(RuntimeEvent::Warning(
+                        "unrestricted: running a command that could change files without a diff baseline (no git repository or commit here), so its changes are not measured against the work limits".to_string(),
+                    ));
+                }
                 let mut launch_warn: Option<String> = None;
                 let mut readable_error_sent = false;
                 let mut repaired_dispatched = false;

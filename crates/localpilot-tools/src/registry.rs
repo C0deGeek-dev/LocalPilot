@@ -115,6 +115,7 @@ impl ToolRegistry {
         self.file_read_limits = Some(FileReadLimits {
             max_lines,
             max_bytes,
+            output_bytes: CONTEXT_OUTPUT_BYTES,
         });
     }
 
@@ -123,6 +124,7 @@ impl ToolRegistry {
         self.work_read_limits = Some(FileReadLimits {
             max_lines,
             max_bytes,
+            output_bytes: CONTEXT_OUTPUT_BYTES,
         });
     }
 
@@ -138,14 +140,37 @@ impl ToolRegistry {
             })
     }
 
+    /// A read's page and its continuation note fit the context bound together,
+    /// so a page is never cut and spilled after the fact.
     fn effective_read_limits(&self) -> Option<FileReadLimits> {
-        match (self.file_read_limits, self.work_read_limits) {
+        let limits = match (self.file_read_limits, self.work_read_limits) {
             (Some(base), Some(work)) => Some(FileReadLimits {
                 max_lines: base.max_lines.min(work.max_lines),
                 max_bytes: base.max_bytes.min(work.max_bytes),
+                output_bytes: CONTEXT_OUTPUT_BYTES,
             }),
             (base, work) => base.or(work),
+        };
+        let output_bytes = self.effective_output_bytes();
+        limits.map(|limits| FileReadLimits {
+            max_bytes: limits.max_bytes.min(output_bytes),
+            output_bytes,
+            ..limits
+        })
+    }
+
+    /// `read_tool_output` pages itself within the context bound; the registry
+    /// does not bound it again.
+    fn read_limits_for(&self, tool: &str) -> Option<FileReadLimits> {
+        if tool == "read_tool_output" {
+            let output_bytes = self.effective_output_bytes();
+            return Some(FileReadLimits {
+                max_lines: usize::MAX,
+                max_bytes: output_bytes,
+                output_bytes,
+            });
         }
+        self.effective_read_limits()
     }
 
     /// A registry with all builtin tools.
@@ -559,7 +584,11 @@ impl ToolRegistry {
             ) || effect.may_create_files()
         });
         match tool
-            .invoke_with_file_read_limits(call.input.clone(), ctx, self.effective_read_limits())
+            .invoke_with_file_read_limits(
+                call.input.clone(),
+                ctx,
+                self.read_limits_for(tool.name()),
+            )
             .await
         {
             // Redaction happens here, for every profile including bypass.
@@ -786,7 +815,7 @@ fn bound_output_with_limit(
     ctx: &ToolContext<'_>,
     limit: usize,
 ) -> String {
-    if text.len() <= limit || (tool == "read_tool_output" && limit == CONTEXT_OUTPUT_BYTES) {
+    if text.len() <= limit || tool == "read_tool_output" {
         return text.to_string();
     }
     let retention_note = match ctx.retention {
@@ -976,6 +1005,151 @@ mod retention_tests {
             "read_tool_output must recover the tail: {}",
             readback.output
         );
+    }
+
+    fn tabbed_lines(count: usize) -> String {
+        (1..=count)
+            .map(|n| format!("\t\t\t\t[\"0.{n:02}:0.37:0.56:0.53\"] = {n}, -- Outpost {n}, Crossroads, Sun Rock\n"))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_bounded_read_page_fits_the_context_bound_with_its_continuation() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("flight.lua"), tabbed_lines(900)).unwrap();
+        let ws = Workspace::new(dir.path()).unwrap();
+        let retention = MemoryRetention::default();
+        let ctx = ToolContext {
+            workspace: &ws,
+            interactivity: Interactivity::NonInteractive,
+            trusted: true,
+            retention: Some(&retention),
+            processes: None,
+            agents: None,
+            prompter: None,
+            peers: None,
+            web: None,
+        };
+        let engine = PermissionEngine::new(Profile::Bypass, Vec::new());
+        let approver = ScriptedApprover::always();
+        for (work_bytes, context_bytes) in [(12 * 1024, 16 * 1024), (12 * 1024, 4096)] {
+            let mut registry = ToolRegistry::with_builtins();
+            registry.set_work_limits(400, work_bytes);
+            registry.set_context_output_limit(context_bytes);
+            let call = ToolCall::new(
+                ToolUseId::new("page1"),
+                "read_file",
+                json!({ "path": "flight.lua", "start_line": 200 }),
+            );
+            let result = registry.dispatch(&call, &ctx, &engine, &approver).await;
+            assert!(!result.is_error(), "{}", result.output);
+            assert!(
+                !result.output.contains("output truncated"),
+                "a page must not be cut and spilled by the context bound ({context_bytes}): {}",
+                result.output
+            );
+            assert!(result.output.contains("[bounded read] Returned lines 200"));
+        }
+    }
+
+    #[tokio::test]
+    async fn read_tool_output_pages_under_a_lowered_bound_instead_of_spilling_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::new(dir.path()).unwrap();
+        let retention = MemoryRetention::default();
+        let ctx = ToolContext {
+            workspace: &ws,
+            interactivity: Interactivity::NonInteractive,
+            trusted: true,
+            retention: Some(&retention),
+            processes: None,
+            agents: None,
+            prompter: None,
+            peers: None,
+            web: None,
+        };
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(BigTool(tabbed_lines(300))));
+        registry.register(Box::new(crate::builtins::ReadToolOutput));
+        registry.set_context_output_limit(4096);
+        let engine = PermissionEngine::new(Profile::Bypass, Vec::new());
+        let approver = ScriptedApprover::always();
+        let call = ToolCall::new(ToolUseId::new("bigcall2"), "big", json!({}));
+        let result = registry.dispatch(&call, &ctx, &engine, &approver).await;
+        assert!(result.output.contains("retained under id bigcall2"));
+
+        let mut next = json!({ "id": "bigcall2" });
+        let mut seen = String::new();
+        for page in 0..40 {
+            let read = ToolCall::new(
+                ToolUseId::new(format!("readback{page}")),
+                "read_tool_output",
+                next.clone(),
+            );
+            let readback = registry.dispatch(&read, &ctx, &engine, &approver).await;
+            assert!(!readback.is_error(), "{}", readback.output);
+            assert!(
+                !readback.output.contains("retained under id"),
+                "a read-back must never be spilled under a new id: {}",
+                readback.output
+            );
+            assert!(readback.output.len() <= 4096 + 64);
+            seen.push_str(&readback.output);
+            let Some(hint) = readback.output.split("Retry with: ").nth(1) else {
+                break;
+            };
+            let hint: Value = serde_json::from_str(hint.trim()).unwrap();
+            next = hint["arguments"].clone();
+        }
+        assert!(seen.contains("Outpost 1,"));
+        assert!(
+            seen.contains("Outpost 300,"),
+            "paging must reach the last line"
+        );
+        assert_eq!(
+            retention.0.lock().unwrap().len(),
+            1,
+            "only the original output is retained"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_read_past_the_end_says_so_with_the_line_count() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("short.lua"), tabbed_lines(12)).unwrap();
+        let ws = Workspace::new(dir.path()).unwrap();
+        let ctx = ToolContext {
+            workspace: &ws,
+            interactivity: Interactivity::NonInteractive,
+            trusted: true,
+            retention: None,
+            processes: None,
+            agents: None,
+            prompter: None,
+            peers: None,
+            web: None,
+        };
+        let engine = PermissionEngine::new(Profile::Bypass, Vec::new());
+        let approver = ScriptedApprover::always();
+        for bounded in [true, false] {
+            let mut registry = ToolRegistry::with_builtins();
+            if bounded {
+                registry.set_work_limits(150, 12 * 1024);
+            }
+            for start in [13, 1040] {
+                let call = ToolCall::new(
+                    ToolUseId::new("eof1"),
+                    "read_file",
+                    json!({ "path": "short.lua", "start_line": start }),
+                );
+                let result = registry.dispatch(&call, &ctx, &engine, &approver).await;
+                assert!(
+                    result.output.contains("past the end") && result.output.contains("12 lines"),
+                    "bounded={bounded} start={start}: {}",
+                    result.output
+                );
+            }
+        }
     }
 }
 

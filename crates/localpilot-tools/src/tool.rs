@@ -464,6 +464,8 @@ pub trait Tool: Send + Sync {
 pub struct FileReadLimits {
     pub max_lines: usize,
     pub max_bytes: usize,
+    /// The context bound the whole result must fit, continuation note included.
+    pub output_bytes: usize,
 }
 
 /// Copyable retry call for a read that needs an explicit bounded line range.

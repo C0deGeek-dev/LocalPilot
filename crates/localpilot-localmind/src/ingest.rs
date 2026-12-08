@@ -3211,6 +3211,17 @@ mod tests {
         assert!(hits.iter().any(|hit| hit.path == "README.md"));
     }
 
+    /// Embedding calls the merged project context adds on this machine: the
+    /// per-user global instruction file joins it, so the count is measured
+    /// rather than assumed to be zero.
+    fn context_calls(root: &Path, cfg: &IngestConfig) -> u64 {
+        let policy = crate::context_prefix::PrefixEnrichmentPolicy {
+            enabled: cfg.contextual_prefix_enrichment,
+        };
+        u64::try_from(project_context_chunks(&canonical_root(root).unwrap(), &policy).len())
+            .unwrap()
+    }
+
     #[test]
     fn preview_reports_each_configured_chunk_embedding_call() {
         let dir = tempfile::tempdir().unwrap();
@@ -3225,7 +3236,10 @@ mod tests {
         let manifest = preview(dir.path(), &cfg).unwrap();
 
         assert_eq!(manifest.estimates.candidate_files, 1);
-        assert_eq!(manifest.estimates.model_calls, 3);
+        assert_eq!(
+            manifest.estimates.model_calls,
+            3 + context_calls(dir.path(), &cfg)
+        );
     }
 
     #[test]
@@ -3280,7 +3294,10 @@ mod tests {
         let summary = run(dir.path(), &cfg, RunMode::Full).unwrap();
 
         assert_eq!(summary.job.status, JobStatus::Completed);
-        assert_eq!(count.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            count.load(Ordering::SeqCst) as u64,
+            3 + context_calls(dir.path(), &cfg)
+        );
     }
 
     #[test]
@@ -3301,7 +3318,10 @@ mod tests {
 
         assert_eq!(summary.job.status, JobStatus::Completed);
         assert_eq!(summary.doc_files_indexed, 1);
-        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            count.load(Ordering::SeqCst) as u64,
+            1 + context_calls(dir.path(), &cfg)
+        );
         let persistence = localmind_store::MemoryPersistence::open_project(dir.path()).unwrap();
         assert!(persistence.doc_chunk_count().unwrap() >= 1);
     }
