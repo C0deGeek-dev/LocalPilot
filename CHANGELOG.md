@@ -6,6 +6,14 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **The mesh participant joins sessions where a peer runs without a waiter.**
+  A pair session started with the reference's `--wake native
+  --allow-waiter-off` was refused outright, `status` included. LocalPilot now
+  takes part as a `localpilot` role; `localpilot mesh` still refuses to act as
+  a `claude` or `codex` role there, because it sends no native wake. A
+  delivered review request now names its snapshot digest in the heading. The
+  vendored conformance suite moves to the reference's current commit.
+  ADR-0298.
 - **A file read no longer comes back twice.** A `read_file` page filled its
   byte bound and then added its continuation note, so it passed the context
   bound by a few bytes, was cut and saved, and the model fetched it again with

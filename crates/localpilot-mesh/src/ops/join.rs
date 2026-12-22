@@ -104,6 +104,7 @@ impl Mesh {
                     participants(&s).join(", ")
                 )));
             }
+            super::native_wake_served(&s, role)?;
             let was = str_of(&self.health_of(&s, role)?, "status").map(str::to_owned);
             if pauses(&s).contains_key(role) {
                 clear_pause(&mut s, role);

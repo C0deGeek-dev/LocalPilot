@@ -1,0 +1,1716 @@
+{
+ "id": "native-a-binding-transition-owes-one-resync",
+ "profiles": [
+  "two-party"
+ ],
+ "layers": [
+  "cli",
+  "state"
+ ],
+ "setup": {
+  "vcs": "git"
+ },
+ "steps": [
+  {
+   "cmd": [
+    "start",
+    "--role",
+    "codex-sol",
+    "--with",
+    "codex-astra",
+    "--task",
+    "fixture task",
+    "--wake",
+    "native"
+   ],
+   "env": {
+    "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000001"
+   },
+   "rc": 0,
+   "stdout": "STARTED session=<SID> role=driver peer=codex-astra work=fixture-task\nANCHOR=<REPO> source=flag\n",
+   "stderr": "NOTIFIER_HINT no live notifier wakes this Codex thread for codex-sol: run codex-notifier.py start --repo \"<REPO>\" --role codex-sol (codex-notifier.py check verifies one; host-notes, Codex notifier)\n",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000001",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "not_joined",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ]
+     },
+     "delivery": "print",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "join",
+    "--role",
+    "codex-astra",
+    "--timeout",
+    "1"
+   ],
+   "env": {
+    "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000002"
+   },
+   "rc": 0,
+   "stdout": "JOINED session=<SID> role=navigator peer=codex-sol work=fixture-task\nANCHOR=<REPO> source=flag\nTASK:\nfixture task\n",
+   "stderr": "NOTIFIER_HINT no live notifier wakes this Codex thread for codex-astra: run codex-notifier.py start --repo \"<REPO>\" --role codex-astra (codex-notifier.py check verifies one; host-notes, Codex notifier)\n",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-astra",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000002",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000001",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-astra:1",
+      "to": [
+       "codex-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-astra:1",
+      "route_trace": [
+       "codex-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-astra:1",
+     "to": [
+      "codex-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-astra:1",
+     "route_trace": [
+      "codex-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ],
+      "codex-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/codex-astra.jsonl": [
+     {
+      "msg_id": "codex-astra:1",
+      "to": "codex-sol",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "post",
+    "--role",
+    "codex-sol",
+    "--kind",
+    "NOTE",
+    "--to",
+    "codex-astra",
+    "--body",
+    "before the restart"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-astra",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000002",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000001",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-astra:1",
+      "to": [
+       "codex-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-astra:1",
+      "route_trace": [
+       "codex-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "before the restart",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-sol:1",
+      "to": [
+       "codex-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-sol:1",
+      "route_trace": [
+       "codex-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-astra:1",
+     "to": [
+      "codex-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-astra:1",
+     "route_trace": [
+      "codex-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "before the restart",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-sol:1",
+     "to": [
+      "codex-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-sol:1",
+     "route_trace": [
+      "codex-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ],
+      "codex-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/codex-astra.jsonl": [
+     {
+      "msg_id": "codex-astra:1",
+      "to": "codex-sol",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "sessions/<SID>/wakes/codex-sol.jsonl": [
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "rebind",
+    "--role",
+    "codex-sol"
+   ],
+   "env": {
+    "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000003"
+   },
+   "rc": 0,
+   "stdout": "BOUND role=codex-sol generation=2\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-astra",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000002",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000003",
+     "generation": 2,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-astra:1",
+      "to": [
+       "codex-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-astra:1",
+      "route_trace": [
+       "codex-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "before the restart",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-sol:1",
+      "to": [
+       "codex-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-sol:1",
+      "route_trace": [
+       "codex-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-astra:1",
+     "to": [
+      "codex-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-astra:1",
+     "route_trace": [
+      "codex-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "before the restart",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-sol:1",
+     "to": [
+      "codex-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-sol:1",
+     "route_trace": [
+      "codex-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ],
+      "codex-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/codex-astra.jsonl": [
+     {
+      "msg_id": "codex-astra:1",
+      "to": "codex-sol",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "sessions/<SID>/wakes/codex-sol.jsonl": [
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     },
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "resync",
+      "binding_generation": 1,
+      "sender_generation": 2,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "rebind",
+    "--role",
+    "codex-sol"
+   ],
+   "env": {
+    "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000003"
+   },
+   "rc": 0,
+   "stdout": "BOUND role=codex-sol generation=2 unchanged\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-astra",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000002",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000003",
+     "generation": 2,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-astra:1",
+      "to": [
+       "codex-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-astra:1",
+      "route_trace": [
+       "codex-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "before the restart",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-sol:1",
+      "to": [
+       "codex-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-sol:1",
+      "route_trace": [
+       "codex-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-astra:1",
+     "to": [
+      "codex-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-astra:1",
+     "route_trace": [
+      "codex-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "before the restart",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-sol:1",
+     "to": [
+      "codex-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-sol:1",
+     "route_trace": [
+      "codex-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ],
+      "codex-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/codex-astra.jsonl": [
+     {
+      "msg_id": "codex-astra:1",
+      "to": "codex-sol",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "sessions/<SID>/wakes/codex-sol.jsonl": [
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     },
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "resync",
+      "binding_generation": 1,
+      "sender_generation": 2,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "join",
+    "--role",
+    "codex-astra",
+    "--timeout",
+    "1"
+   ],
+   "env": {
+    "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000002"
+   },
+   "rc": 0,
+   "stdout": "JOINED session=<SID> role=navigator peer=codex-sol work=fixture-task\nANCHOR=<REPO> source=flag\nTASK:\nfixture task\n",
+   "stderr": "NOTIFIER_HINT no live notifier wakes this Codex thread for codex-astra: run codex-notifier.py start --repo \"<REPO>\" --role codex-astra (codex-notifier.py check verifies one; host-notes, Codex notifier)\n",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "codex-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/codex-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-astra",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000002",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/codex-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "codex-sol",
+     "host": "codex",
+     "thread_id": "00000000-0000-4000-8000-000000000003",
+     "generation": 2,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/codex-astra.json": {
+     "from": {
+      "codex-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-sol.json": {
+     "from": {
+      "codex-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/codex-astra.json": {
+     "role": "codex-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-sol.json": {
+     "role": "codex-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-astra:1",
+      "to": [
+       "codex-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-astra:1",
+      "route_trace": [
+       "codex-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "before the restart",
+      "owner": "codex-sol",
+      "protocol": "1.5",
+      "msg_id": "codex-sol:1",
+      "to": [
+       "codex-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-sol:1",
+      "route_trace": [
+       "codex-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-astra:1",
+     "to": [
+      "codex-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-astra:1",
+     "route_trace": [
+      "codex-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "before the restart",
+     "owner": "codex-sol",
+     "protocol": "1.5",
+     "msg_id": "codex-sol:1",
+     "to": [
+      "codex-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-sol:1",
+     "route_trace": [
+      "codex-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "codex-sol",
+     "owner": "codex-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "codex-sol": [
+       "ack"
+      ],
+      "codex-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "codex-sol",
+      "codex-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/codex-astra.jsonl": [
+     {
+      "msg_id": "codex-astra:1",
+      "to": "codex-sol",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "sessions/<SID>/wakes/codex-sol.jsonl": [
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "submitted"
+     },
+     {
+      "msg_id": "codex-sol:1",
+      "to": "codex-astra",
+      "via": "codex-queue",
+      "trigger": "resync",
+      "binding_generation": 1,
+      "sender_generation": 2,
+      "at": "<TS>",
+      "outcome": "submitted"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  }
+ ],
+ "final_state": {
+  "active.json": {
+   "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+  },
+  "active.v2.json": {
+   "session_id": "<SID>",
+   "driver": "codex-sol",
+   "status": "active",
+   "updated_at": "<TS>",
+   "participants": [
+    "codex-sol",
+    "codex-astra"
+   ],
+   "schema": 2
+  },
+  "sessions/<SID>/bindings/codex-astra.json": {
+   "v": 1,
+   "session_id": "<SID>",
+   "role": "codex-astra",
+   "host": "codex",
+   "thread_id": "00000000-0000-4000-8000-000000000002",
+   "generation": 1,
+   "resumes": 0,
+   "bound_at": "<TS>"
+  },
+  "sessions/<SID>/bindings/codex-sol.json": {
+   "v": 1,
+   "session_id": "<SID>",
+   "role": "codex-sol",
+   "host": "codex",
+   "thread_id": "00000000-0000-4000-8000-000000000003",
+   "generation": 2,
+   "resumes": 0,
+   "bound_at": "<TS>"
+  },
+  "sessions/<SID>/cursor/codex-astra.json": {
+   "from": {
+    "codex-sol": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/cursor/codex-sol.json": {
+   "from": {
+    "codex-astra": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/health/codex-astra.json": {
+   "role": "codex-astra",
+   "status": "ready",
+   "generation": 2,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/health/codex-sol.json": {
+   "role": "codex-sol",
+   "status": "ready",
+   "generation": 1,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/journal/codex-astra.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "codex-astra",
+    "kind": "HELLO",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "joined; navigator ready",
+    "owner": "codex-sol",
+    "protocol": "1.5",
+    "msg_id": "codex-astra:1",
+    "to": [
+     "codex-sol"
+    ],
+    "reply_to": null,
+    "broadcast": true,
+    "thread_id": "codex-astra:1",
+    "route_trace": [
+     "codex-astra"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/journal/codex-sol.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "codex-sol",
+    "kind": "NOTE",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "before the restart",
+    "owner": "codex-sol",
+    "protocol": "1.5",
+    "msg_id": "codex-sol:1",
+    "to": [
+     "codex-astra"
+    ],
+    "reply_to": null,
+    "broadcast": false,
+    "thread_id": "codex-sol:1",
+    "route_trace": [
+     "codex-sol"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/latest/codex-astra.json": {
+   "seq": 1,
+   "at": "<TS>",
+   "role": "codex-astra",
+   "kind": "HELLO",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": false,
+   "body": "joined; navigator ready",
+   "owner": "codex-sol",
+   "protocol": "1.5",
+   "msg_id": "codex-astra:1",
+   "to": [
+    "codex-sol"
+   ],
+   "reply_to": null,
+   "broadcast": true,
+   "thread_id": "codex-astra:1",
+   "route_trace": [
+    "codex-astra"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/latest/codex-sol.json": {
+   "seq": 1,
+   "at": "<TS>",
+   "role": "codex-sol",
+   "kind": "NOTE",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": false,
+   "body": "before the restart",
+   "owner": "codex-sol",
+   "protocol": "1.5",
+   "msg_id": "codex-sol:1",
+   "to": [
+    "codex-astra"
+   ],
+   "reply_to": null,
+   "broadcast": false,
+   "thread_id": "codex-sol:1",
+   "route_trace": [
+    "codex-sol"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/session.v2.json": {
+   "session_id": "<SID>",
+   "task": "fixture task",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "driver": "codex-sol",
+   "owner": "codex-sol",
+   "ownership_epoch": 1,
+   "status": "active",
+   "phase": "huddle",
+   "waiting": null,
+   "handoff": null,
+   "vcs": "git",
+   "base_head": "<SHA>",
+   "base_status": [],
+   "companions": [],
+   "absent_companions": [],
+   "caps": {
+    "codex-sol": [
+     "ack"
+    ],
+    "codex-astra": [
+     "ack"
+    ]
+   },
+   "delivery": "ack",
+   "protocol": "1.5",
+   "signoff": "strict",
+   "created_at": "<TS>",
+   "updated_at": "<TS>",
+   "requires": [
+    "participant-instances",
+    "strict-signoff"
+   ],
+   "schema": 2,
+   "participants": [
+    "codex-sol",
+    "codex-astra"
+   ],
+   "authority": {
+    "required_reviewers": [
+     "codex-astra"
+    ],
+    "advisers": []
+   },
+   "pauses": {},
+   "wake": {
+    "requested": "native"
+   }
+  },
+  "sessions/<SID>/wakes/codex-astra.jsonl": [
+   {
+    "msg_id": "codex-astra:1",
+    "to": "codex-sol",
+    "via": "codex-queue",
+    "trigger": "append",
+    "binding_generation": 1,
+    "sender_generation": 1,
+    "at": "<TS>",
+    "outcome": "submitted"
+   }
+  ],
+  "sessions/<SID>/wakes/codex-sol.jsonl": [
+   {
+    "msg_id": "codex-sol:1",
+    "to": "codex-astra",
+    "via": "codex-queue",
+    "trigger": "append",
+    "binding_generation": 1,
+    "sender_generation": 1,
+    "at": "<TS>",
+    "outcome": "submitted"
+   },
+   {
+    "msg_id": "codex-sol:1",
+    "to": "codex-astra",
+    "via": "codex-queue",
+    "trigger": "resync",
+    "binding_generation": 1,
+    "sender_generation": 2,
+    "at": "<TS>",
+    "outcome": "submitted"
+   }
+  ],
+  "vcs.json": {
+   "vcs": "git",
+   "recorded_at": "<TS>"
+  }
+ },
+ "provenance": {
+  "build": "761f3d02d046+dirty:pair.py",
+  "sha12": "5604f4603d4d",
+  "note": "captured from the reference and reviewed; never regenerate with a build under test"
+ }
+}

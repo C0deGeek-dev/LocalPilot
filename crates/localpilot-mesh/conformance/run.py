@@ -12,7 +12,7 @@ fixture format, the two layers (STATE and CLI) and how to add a fixture.
     python run.py --capture <fixture>      # fill expected values from the reference
 """
 from __future__ import annotations
-import argparse, ctypes, json, os, re, shlex, socket, stat, subprocess, sys, tempfile, threading, time, shutil, uuid
+import argparse, atexit, ctypes, functools, json, os, re, shlex, socket, stat, subprocess, sys, tempfile, threading, time, shutil, uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -63,7 +63,18 @@ PARTICIPANT_OPS = frozenset({"join", "post", "watch", "peek", "ack", "status", "
 MANDATORY_FILE = HERE / "participant.json"
 # Environment a step may set, from a value an earlier step printed. Nothing
 # else: in particular never PAIR_REPO.
-STEP_ENV = {"PAIR_ENDPOINT_TOKEN"}
+STEP_ENV = {"PAIR_ENDPOINT_TOKEN", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"}
+# A fake `codex`, first on every step's PATH. A native-wake fixture binds a
+# Codex thread, and a post then runs `codex queue`: the fake always exits 0 and
+# does nothing, so no fixture can ever reach a real Codex CLI or start its
+# daemon. child_env refuses to run a step where anything else would be found.
+FAKE_BIN = Path(tempfile.mkdtemp(prefix="pc-bin-")).resolve()
+atexit.register(shutil.rmtree, FAKE_BIN, True)
+if os.name == "nt":
+    (FAKE_BIN / "codex.cmd").write_text("@exit /b 0\r\n", encoding="ascii")
+else:
+    (FAKE_BIN / "codex").write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
+    (FAKE_BIN / "codex").chmod(0o755)
 
 
 def normalise_text(text: str, root: Path) -> str:
@@ -711,13 +722,32 @@ def child_env(extra: dict | None = None) -> dict:
     e.pop("PAIR_REPO", None)  # never let a step reach the live repository
     e["PAIR_HOST_USAGE"] = "off"  # nor the user's host-usage recording
     e.pop("CODEX_THREAD_ID", None)  # inside Codex, start/join would add a notifier hint to pinned stderr
+    e.pop("ANTIGRAVITY_AGENT", None)  # inside agy, join would add the quota-reader hint likewise
     for k in STEP_ENV:
         e.pop(k, None)
     for k, v in (extra or {}).items():
         if k not in STEP_ENV:
             raise Refused(f"ENV_REFUSED a step may not set {k!r}")
         e[k] = v
+    e["PATH"] = str(FAKE_BIN) + os.pathsep + e.get("PATH", "")
+    found = codex_lookup(e["PATH"])
+    if found is None or Path(found).parent != FAKE_BIN:
+        raise Refused(f"FAKE_CODEX_REFUSED the step's PATH finds {found!r}, not the fixture's fake codex")
     return e
+
+
+@functools.lru_cache(maxsize=None)
+def codex_lookup(path: str):
+    """What the reference would run as `codex` on `path`, by its own lookup
+    (the `codex_cli.py` beside it), or None when it has none."""
+    import importlib.util
+    mod_path = REFERENCE.parent / "codex_cli.py"
+    if not mod_path.is_file():
+        return str(FAKE_BIN / ("codex.cmd" if os.name == "nt" else "codex"))
+    spec = importlib.util.spec_from_file_location("codex_cli_for_fixtures", mod_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.find_on_path("codex", path=path)
 
 
 def with_vars(text: str, vars_: dict) -> str:
@@ -740,10 +770,26 @@ def step_env(st: dict, vars_: dict) -> dict:
     return out
 
 
+# Marks an impls mapping whose reference is an older build. Not a role name.
+LEGACY_BUILD = "<legacy>"
+SNAPSHOT_FLAGS: frozenset = frozenset({"--review-snapshot", "--no-review-snapshot"})
+
+
+def baseline_start(impls: dict, cmd: list) -> list:
+    """A fixture's `start` that names neither snapshot flag means the protocol
+    baseline, a session without review snapshots. The reference's own default
+    for some participant sets is a CLI convenience, so the runner declines it
+    explicitly. An older build predates the flag and has no such default."""
+    if cmd[0] == "start" and not SNAPSHOT_FLAGS & set(cmd) and not impls.get(LEGACY_BUILD):
+        return [*cmd, "--no-review-snapshot"]
+    return cmd
+
+
 def argv_for(impls: dict, root: Path, cmd: list) -> list:
     """The implementation chosen for the step's --role (or '*'), then
     --repo <fixture root>, then the step's own arguments."""
     check_argv(cmd)
+    cmd = baseline_start(impls, cmd)
     role = cmd[cmd.index("--role") + 1] if "--role" in cmd else OBSERVER
     if role == OBSERVER and cmd[0] not in PARTICIPANT_OPS:
         # A full-profile command that takes no role (replay, orphans) belongs
@@ -782,8 +828,8 @@ def entries(t: str) -> list:
     return sorted(("\n\n" + t.rstrip("\n")).split("\n\n## ")[1:])
 
 
-PEER_HEAD = re.compile(r"^(?=PEER [a-z]+ #\d+ )", re.M)
-PEER_ID = re.compile(r"^PEER ([a-z]+) #(\d+) ")
+PEER_HEAD = re.compile(r"^(?=PEER [a-z][a-z0-9-]* #\d+ )", re.M)
+PEER_ID = re.compile(r"^PEER ([a-z][a-z0-9-]*) #(\d+) ")
 
 
 def blocks(t: str) -> tuple:
@@ -842,9 +888,10 @@ def fixture_roles(fx: dict) -> set:
 
 # start flags that turn on a session feature a native participant need not
 # implement yet (the session then requires it, and such a participant refuses).
-# Empty while every optional feature is part of the participant profile:
-# review-snapshot joined it once LocalPilot's native participant implemented it.
-OPTIONAL_FEATURE_FLAGS: frozenset = frozenset()
+# review-snapshot joined the participant profile once LocalPilot's native
+# participant implemented it. Native wake (`--wake`) is host-specific and
+# optional for a participant, and so is the standby seat (`--standby`).
+OPTIONAL_FEATURE_FLAGS: frozenset = frozenset({"--wake", "--host-name", "--standby"})
 
 
 def participant_selection(fx: dict, native: list) -> tuple:
@@ -1199,13 +1246,13 @@ def main(argv=None) -> int:
     failed = 0
     for path, fx in fixtures(a.profile, a.fixtures):
         if a.capture_legacy:
-            n = capture_legacy(fx, {"*": [sys.executable, a.capture_legacy]}, a.legacy_label or a.capture_legacy)
+            n = capture_legacy(fx, {"*": [sys.executable, a.capture_legacy], LEGACY_BUILD: True}, a.legacy_label or a.capture_legacy)
             path.write_text(json.dumps(fx, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
             print(f"LEGACY {fx['id']} differs_in={n}")
             continue
         if a.check_legacy:
             fx = legacy_view(fx)
-            impls = {"*": [sys.executable, a.check_legacy]}
+            impls = {"*": [sys.executable, a.check_legacy], LEGACY_BUILD: True}
         if a.capture:
             run_fixture(fx, impls, capture=True)
             fx["provenance"] = provenance(impls)

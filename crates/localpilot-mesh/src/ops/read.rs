@@ -934,6 +934,11 @@ fn block(m: &Obj, count: i64, marks: bool) -> String {
         None => String::new(),
     };
     let mk = if marks { route_marks(m) } else { String::new() };
+    // The digest a review request pinned (spec RS-6), so a reviewer names it
+    // in the verdict without hashing each file.
+    let snapshot = str_of(m, "review_snapshot")
+        .map(|d| format!(" snapshot={d}"))
+        .unwrap_or_default();
     let reply = if m
         .get("expect_reply")
         .and_then(Value::as_bool)
@@ -949,7 +954,7 @@ fn block(m: &Obj, count: i64, marks: bool) -> String {
         String::new()
     };
     let head = format!(
-        "PEER {} #{} {}{unit}{mk}{reply}{again}",
+        "PEER {} #{} {}{unit}{mk}{snapshot}{reply}{again}",
         str_of(m, "role").unwrap_or_default(),
         seq_of(m),
         str_of(m, "kind").unwrap_or_default()
@@ -957,5 +962,30 @@ fn block(m: &Obj, count: i64, marks: bool) -> String {
     match str_of(m, "body").filter(|b| !b.is_empty()) {
         Some(b) => format!("{head}\n{b}{}", super::artifacts::lines(m)),
         None => format!("{head}{}", super::artifacts::lines(m)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_review_request_heading_names_its_snapshot_digest() {
+        let m: Obj = serde_json::from_value(json!({
+            "role": "claude", "seq": 4, "kind": "REVIEW_REQUEST", "expect_reply": true,
+            "review_snapshot": "0123abcd", "body": "please"
+        }))
+        .unwrap();
+        assert_eq!(
+            block(&m, 1, false),
+            "PEER claude #4 REVIEW_REQUEST snapshot=0123abcd REPLY_REQUIRED\nplease"
+        );
+        let mut plain = m.clone();
+        plain.remove("review_snapshot");
+        assert_eq!(
+            block(&plain, 2, false),
+            "PEER claude #4 REVIEW_REQUEST REPLY_REQUIRED REDELIVERED n=2\nplease"
+        );
     }
 }

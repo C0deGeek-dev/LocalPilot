@@ -1,0 +1,3870 @@
+{
+ "id": "standby-seat-moves-to-a-healthy-standby",
+ "profiles": [
+  "n-party"
+ ],
+ "layers": [
+  "cli",
+  "state"
+ ],
+ "setup": {
+  "vcs": "git"
+ },
+ "steps": [
+  {
+   "cmd": [
+    "start",
+    "--role",
+    "claude",
+    "--with",
+    "codex-a,codex-b",
+    "--standby",
+    "codex-b",
+    "--task",
+    "fixture task"
+   ],
+   "rc": 0,
+   "stdout": "STARTED session=<SID> role=driver peers=codex-a,codex-b work=fixture-task\nANCHOR=<REPO> source=flag\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "not_joined",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "not_joined",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ]
+     },
+     "delivery": "print",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-a"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-b"
+      ]
+     },
+     "pauses": {}
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "join",
+    "--role",
+    "codex-a",
+    "--timeout",
+    "1"
+   ],
+   "rc": 0,
+   "stdout": "JOINED session=<SID> role=navigator peers=claude,codex-b work=fixture-task\nANCHOR=<REPO> source=flag\nTASK:\nfixture task\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "not_joined",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "codex-a:1",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-a:1",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ]
+     },
+     "delivery": "print",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-a"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-b"
+      ]
+     },
+     "pauses": {}
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "join",
+    "--role",
+    "codex-b",
+    "--timeout",
+    "1"
+   ],
+   "rc": 0,
+   "stdout": "JOINED session=<SID> role=navigator peers=claude,codex-a work=fixture-task\nSTANDBY role=codex-b seat=codex-a: you receive no mail and need no waiter until you hold the reviewer seat\nANCHOR=<REPO> source=flag\nTASK:\nfixture task\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "codex-a:1",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-a:1",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-a"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-b"
+      ]
+     },
+     "pauses": {}
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "post",
+    "--role",
+    "claude",
+    "--kind",
+    "REVIEW_REQUEST",
+    "--expect-reply",
+    "--body",
+    "review it"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "codex-a:1",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "codex-a:1",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": {
+      "claude:1": {
+       "from": "claude",
+       "kind": "REVIEW_REQUEST",
+       "since": "<TS>",
+       "pending": [
+        "codex-a"
+       ],
+       "answered_by": []
+      }
+     },
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-a"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-b"
+      ]
+     },
+     "pauses": {}
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "quota-observe",
+    "--role",
+    "codex-a",
+    "--used-percent",
+    "99.5",
+    "--resume-at",
+    "2030-01-01T00:00:00Z"
+   ],
+   "rc": 0,
+   "stdout": "QUOTA role=codex-a used=99.5 allowed=unknown action=paused resume_at=<TS>\nSEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "rate_limited",
+     "generation": 3,
+     "updated_at": "<TS>",
+     "reason": "quota",
+     "resume_at": "<TS>"
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 2,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:2",
+     "to": [
+      "claude",
+      "codex-b"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:2",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {
+      "codex-a": {
+       "role": "codex-a",
+       "reason": "quota",
+       "resume_at": "<TS>",
+       "at": "<TS>"
+      }
+     },
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "peek",
+    "--role",
+    "codex-a"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "rate_limited",
+     "generation": 3,
+     "updated_at": "<TS>",
+     "reason": "quota",
+     "resume_at": "<TS>"
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 2,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:2",
+     "to": [
+      "claude",
+      "codex-b"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:2",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {
+      "codex-a": {
+       "role": "codex-a",
+       "reason": "quota",
+       "resume_at": "<TS>",
+       "at": "<TS>"
+      }
+     },
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "peek",
+    "--role",
+    "codex-b"
+   ],
+   "rc": 0,
+   "stdout": "PEER codex-a #2 NOTE [fixture-task#1] -> claude,codex-b id=codex-a:2\nSEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "rate_limited",
+     "generation": 3,
+     "updated_at": "<TS>",
+     "reason": "quota",
+     "resume_at": "<TS>"
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 2,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:2",
+     "to": [
+      "claude",
+      "codex-b"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:2",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {
+      "codex-a": {
+       "role": "codex-a",
+       "reason": "quota",
+       "resume_at": "<TS>",
+       "at": "<TS>"
+      }
+     },
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "post",
+    "--role",
+    "codex-a",
+    "--kind",
+    "NOTE",
+    "--to",
+    "claude",
+    "--body",
+    "a late post while paused"
+   ],
+   "rc": 0,
+   "stdout": "",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "rate_limited",
+     "generation": 3,
+     "updated_at": "<TS>",
+     "reason": "quota",
+     "resume_at": "<TS>"
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 3,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "a late post while paused",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:3",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:3",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 3,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "a late post while paused",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:3",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:3",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {
+      "codex-a": {
+       "role": "codex-a",
+       "reason": "quota",
+       "resume_at": "<TS>",
+       "at": "<TS>"
+      }
+     },
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "status"
+   ],
+   "rc": 0,
+   "stdout": "SESSION <SID> status=active phase=huddle driver=claude owner=claude work=fixture-task#1\nAUTHORITY owner=claude required=codex-b advisers=- standby=codex-a\nPAUSE codex-a informational reason=quota resume_at=<TS>\nclaude: ready updated=<TS> resume_at=-\ncodex-a: rate_limited updated=<TS> resume_at=<TS>\ncodex-b: ready updated=<TS> resume_at=-\nDELIVERY mode=ack caps=claude:ack,codex-a:ack,codex-b:ack unacked codex-b=codex-a:2..codex-a:2\nANCHOR=<REPO> source=flag\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "rate_limited",
+     "generation": 3,
+     "updated_at": "<TS>",
+     "reason": "quota",
+     "resume_at": "<TS>"
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 3,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "a late post while paused",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:3",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:3",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 3,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "a late post while paused",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:3",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:3",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {
+      "codex-a": {
+       "role": "codex-a",
+       "reason": "quota",
+       "resume_at": "<TS>",
+       "at": "<TS>"
+      }
+     },
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "quota-observe",
+    "--role",
+    "codex-a",
+    "--used-percent",
+    "20",
+    "--usage-allowed",
+    "yes"
+   ],
+   "rc": 0,
+   "stdout": "QUOTA role=codex-a used=20 allowed=yes action=resumed\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 4,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 3,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "a late post while paused",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:3",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:3",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 3,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "a late post while paused",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:3",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:3",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {},
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "peek",
+    "--role",
+    "claude"
+   ],
+   "rc": 0,
+   "stdout": "PEER codex-a #1 HELLO [fixture-task#1] -> claude id=codex-a:1 broadcast\njoined; navigator ready\n\nPEER codex-a #2 NOTE [fixture-task#1] -> claude,codex-b id=codex-a:2\nSEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.\n\nPEER codex-a #3 NOTE [fixture-task#1] -> claude id=codex-a:3\na late post while paused\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 3,
+       "delivered_counts": {
+        "1": 1,
+        "2": 1,
+        "3": 1
+       }
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 4,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 3,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "a late post while paused",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:3",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:3",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 3,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "a late post while paused",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:3",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:3",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {},
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "status"
+   ],
+   "rc": 0,
+   "stdout": "SESSION <SID> status=active phase=huddle driver=claude owner=claude work=fixture-task#1\nAUTHORITY owner=claude required=codex-b advisers=- standby=codex-a\nclaude: ready updated=<TS> resume_at=-\ncodex-a: ready updated=<TS> resume_at=-\ncodex-b: ready updated=<TS> resume_at=-\nDELIVERY mode=ack caps=claude:ack,codex-a:ack,codex-b:ack unacked claude=codex-a:1..codex-a:3 codex-b=codex-a:2..codex-a:2\nANCHOR=<REPO> source=flag\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/cursor/claude.json": {
+     "from": {
+      "codex-a": {
+       "peer_seq": 0,
+       "delivered_seq": 3,
+       "delivered_counts": {
+        "1": 1,
+        "2": 1,
+        "3": 1
+       }
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-a.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-b": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {
+      "claude": {
+       "gen": 1
+      }
+     },
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/codex-b.json": {
+     "from": {
+      "claude": {
+       "peer_seq": 1,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      },
+      "codex-a": {
+       "peer_seq": 1,
+       "delivered_seq": 2,
+       "delivered_counts": {
+        "2": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude.json": {
+     "role": "claude",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-a.json": {
+     "role": "codex-a",
+     "status": "ready",
+     "generation": 4,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/codex-b.json": {
+     "role": "codex-b",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude",
+      "kind": "REVIEW_REQUEST",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": true,
+      "body": "review it",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "claude:1",
+      "to": [
+       "codex-a"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude:1",
+      "route_trace": [
+       "claude"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/codex-a.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude",
+      "epoch": 1,
+      "protocol": "1.6",
+      "msg_id": "codex-a:1",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "codex-a:1",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 2,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:2",
+      "to": [
+       "claude",
+       "codex-b"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:2",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     },
+     {
+      "seq": 3,
+      "at": "<TS>",
+      "role": "codex-a",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "a late post while paused",
+      "owner": "claude",
+      "epoch": 2,
+      "msg_id": "codex-a:3",
+      "to": [
+       "claude"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "codex-a:3",
+      "route_trace": [
+       "codex-a"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude",
+     "kind": "REVIEW_REQUEST",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": true,
+     "body": "review it",
+     "owner": "claude",
+     "epoch": 1,
+     "protocol": "1.6",
+     "msg_id": "claude:1",
+     "to": [
+      "codex-a"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude:1",
+     "route_trace": [
+      "claude"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/codex-a.json": {
+     "seq": 3,
+     "at": "<TS>",
+     "role": "codex-a",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "a late post while paused",
+     "owner": "claude",
+     "epoch": 2,
+     "msg_id": "codex-a:3",
+     "to": [
+      "claude"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "codex-a:3",
+     "route_trace": [
+      "codex-a"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude",
+     "owner": "claude",
+     "ownership_epoch": 2,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude": [
+       "ack"
+      ],
+      "codex-a": [
+       "ack"
+      ],
+      "codex-b": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.6",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "standby-seat",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude",
+      "codex-a",
+      "codex-b"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "codex-b"
+      ],
+      "advisers": [],
+      "standby": [
+       "codex-a"
+      ]
+     },
+     "pauses": {},
+     "verdict_floor": {
+      "claude": 1,
+      "codex-a": 1,
+      "codex-b": 0
+     },
+     "seat_since": {
+      "codex-b": 2
+     },
+     "events": [
+      {
+       "at": "<TS>",
+       "event": "seat-moved",
+       "role": "codex-a",
+       "handoff": {
+        "from": "codex-a",
+        "to": "codex-b",
+        "epoch": 2
+       }
+      }
+     ]
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  }
+ ],
+ "final_state": {
+  "active.json": {
+   "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+  },
+  "active.v2.json": {
+   "session_id": "<SID>",
+   "driver": "claude",
+   "status": "active",
+   "updated_at": "<TS>",
+   "participants": [
+    "claude",
+    "codex-a",
+    "codex-b"
+   ],
+   "schema": 2
+  },
+  "sessions/<SID>/cursor/claude.json": {
+   "from": {
+    "codex-a": {
+     "peer_seq": 0,
+     "delivered_seq": 3,
+     "delivered_counts": {
+      "1": 1,
+      "2": 1,
+      "3": 1
+     }
+    },
+    "codex-b": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/cursor/codex-a.json": {
+   "from": {
+    "claude": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    },
+    "codex-b": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    }
+   },
+   "health": {
+    "claude": {
+     "gen": 1
+    }
+   },
+   "stale_marks": []
+  },
+  "sessions/<SID>/cursor/codex-b.json": {
+   "from": {
+    "claude": {
+     "peer_seq": 1,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    },
+    "codex-a": {
+     "peer_seq": 1,
+     "delivered_seq": 2,
+     "delivered_counts": {
+      "2": 1
+     }
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/health/claude.json": {
+   "role": "claude",
+   "status": "ready",
+   "generation": 1,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/health/codex-a.json": {
+   "role": "codex-a",
+   "status": "ready",
+   "generation": 4,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/health/codex-b.json": {
+   "role": "codex-b",
+   "status": "ready",
+   "generation": 2,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/journal/claude.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "claude",
+    "kind": "REVIEW_REQUEST",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": true,
+    "body": "review it",
+    "owner": "claude",
+    "epoch": 1,
+    "protocol": "1.6",
+    "msg_id": "claude:1",
+    "to": [
+     "codex-a"
+    ],
+    "reply_to": null,
+    "broadcast": false,
+    "thread_id": "claude:1",
+    "route_trace": [
+     "claude"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/journal/codex-a.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "codex-a",
+    "kind": "HELLO",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "joined; navigator ready",
+    "owner": "claude",
+    "epoch": 1,
+    "protocol": "1.6",
+    "msg_id": "codex-a:1",
+    "to": [
+     "claude"
+    ],
+    "reply_to": null,
+    "broadcast": true,
+    "thread_id": "codex-a:1",
+    "route_trace": [
+     "codex-a"
+    ],
+    "ttl": null,
+    "forward": false
+   },
+   {
+    "seq": 2,
+    "at": "<TS>",
+    "role": "codex-a",
+    "kind": "NOTE",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "SEAT_MOVED from=codex-a to=codex-b reason=quota epoch=2 resume_at=<TS>\ncodex-b holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",
+    "owner": "claude",
+    "epoch": 2,
+    "msg_id": "codex-a:2",
+    "to": [
+     "claude",
+     "codex-b"
+    ],
+    "reply_to": null,
+    "broadcast": false,
+    "thread_id": "codex-a:2",
+    "route_trace": [
+     "codex-a"
+    ],
+    "ttl": null,
+    "forward": false
+   },
+   {
+    "seq": 3,
+    "at": "<TS>",
+    "role": "codex-a",
+    "kind": "NOTE",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "a late post while paused",
+    "owner": "claude",
+    "epoch": 2,
+    "msg_id": "codex-a:3",
+    "to": [
+     "claude"
+    ],
+    "reply_to": null,
+    "broadcast": false,
+    "thread_id": "codex-a:3",
+    "route_trace": [
+     "codex-a"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/latest/claude.json": {
+   "seq": 1,
+   "at": "<TS>",
+   "role": "claude",
+   "kind": "REVIEW_REQUEST",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": true,
+   "body": "review it",
+   "owner": "claude",
+   "epoch": 1,
+   "protocol": "1.6",
+   "msg_id": "claude:1",
+   "to": [
+    "codex-a"
+   ],
+   "reply_to": null,
+   "broadcast": false,
+   "thread_id": "claude:1",
+   "route_trace": [
+    "claude"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/latest/codex-a.json": {
+   "seq": 3,
+   "at": "<TS>",
+   "role": "codex-a",
+   "kind": "NOTE",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": false,
+   "body": "a late post while paused",
+   "owner": "claude",
+   "epoch": 2,
+   "msg_id": "codex-a:3",
+   "to": [
+    "claude"
+   ],
+   "reply_to": null,
+   "broadcast": false,
+   "thread_id": "codex-a:3",
+   "route_trace": [
+    "codex-a"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/session.v2.json": {
+   "session_id": "<SID>",
+   "task": "fixture task",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "driver": "claude",
+   "owner": "claude",
+   "ownership_epoch": 2,
+   "status": "active",
+   "phase": "huddle",
+   "waiting": null,
+   "handoff": null,
+   "vcs": "git",
+   "base_head": "<SHA>",
+   "base_status": [],
+   "companions": [],
+   "absent_companions": [],
+   "caps": {
+    "claude": [
+     "ack"
+    ],
+    "codex-a": [
+     "ack"
+    ],
+    "codex-b": [
+     "ack"
+    ]
+   },
+   "delivery": "ack",
+   "protocol": "1.6",
+   "signoff": "strict",
+   "created_at": "<TS>",
+   "updated_at": "<TS>",
+   "requires": [
+    "participant-instances",
+    "standby-seat",
+    "strict-signoff"
+   ],
+   "schema": 2,
+   "participants": [
+    "claude",
+    "codex-a",
+    "codex-b"
+   ],
+   "authority": {
+    "required_reviewers": [
+     "codex-b"
+    ],
+    "advisers": [],
+    "standby": [
+     "codex-a"
+    ]
+   },
+   "pauses": {},
+   "verdict_floor": {
+    "claude": 1,
+    "codex-a": 1,
+    "codex-b": 0
+   },
+   "seat_since": {
+    "codex-b": 2
+   },
+   "events": [
+    {
+     "at": "<TS>",
+     "event": "seat-moved",
+     "role": "codex-a",
+     "handoff": {
+      "from": "codex-a",
+      "to": "codex-b",
+      "epoch": 2
+     }
+    }
+   ]
+  },
+  "vcs.json": {
+   "vcs": "git",
+   "recorded_at": "<TS>"
+  }
+ },
+ "provenance": {
+  "build": "510ca844e413+dirty:pair.py",
+  "sha12": "de1dd7cafe2d",
+  "note": "captured from the reference and reviewed; never regenerate with a build under test"
+ }
+}

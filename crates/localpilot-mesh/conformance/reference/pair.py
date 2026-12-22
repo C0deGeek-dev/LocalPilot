@@ -42,7 +42,7 @@ CAPS=["ack"]
 # features it implements. A record may name features it `requires`; an unknown
 # one, or another major version, is refused rather than guessed at.
 PROTOCOL="1.4"
-FEATURES=frozenset({"quota-takeover","strict-signoff","participant-instances","review-snapshot"})
+FEATURES=frozenset({"quota-takeover","strict-signoff","participant-instances","review-snapshot","native-waiter-off","standby-seat","standby-pool","host-agy","standby-change"})
 # A clue for the waiting agent: silence has causes the harness cannot see (an
 # exhausted quota, a Codex turn that ended with no notifier, a closed terminal).
 STALE_HINT="hint=ask-user-to-check-peer"
@@ -56,12 +56,16 @@ SIGNOFFS=("strict","legacy")
 # schema-2 keys (`schema`, `participants`). Newer builds may add keys older
 # builds ignore. Anything else, every strict session included, is schema 2,
 # which an older build must not be able to open (see `MB.point`).
-PARTICIPANTS=("claude","codex","localpilot")
+PARTICIPANTS=("claude","codex","localpilot","agy")
 HISTORIC=("claude","codex")
+# Hosts whose accounts read their own quota, so only they can share a reviewer
+# seat: the seat moves on quota readings (spec T-6).
+SEAT_HOSTS=("codex","agy")
+PARTICIPANT_RE="(?:"+"|".join(PARTICIPANTS)+")(?:-[a-z0-9]{1,32})?"
 
 def participant(value):
     """Host or bounded host-instance name; safe as a mailbox path segment."""
-    if not re.fullmatch(r"(?:claude|codex|localpilot)(?:-[a-z0-9]{1,32})?", value):
+    if not re.fullmatch(PARTICIPANT_RE, value):
         raise argparse.ArgumentTypeError("participant must be a host or host-instance (lowercase letters/digits, at most 32 suffix characters)")
     return value
 
@@ -79,6 +83,11 @@ def schema(s): return int(s.get("schema") or 1)
 def participants(s):
     """The session's identities, in their fixed order. Schema 1 derives them."""
     return list(s.get("participants") or (s["driver"],s["navigator"]))
+
+def journal_roles(s):
+    """Every role whose journal belongs to the session: its participants, then
+    each standby `remove-standby` took out (T-8), whose journal stays."""
+    ps=participants(s); return ps+[r for r in s.get("former_participants") or [] if r not in ps]
 
 def session_file(d,want=None):
     """The one session file in a session directory.
@@ -186,6 +195,12 @@ def journal_records(p):
     or a bare number used to reach `.get()` and crash every reader."""
     return [m for m in map(_record,journal_lines(p)) if m is not None]
 
+def journal_head(mb,s,role):
+    """A role's highest written seq. The journal can be ahead of `latest`: a
+    crash between the append and the `latest` write leaves it so (M-7)."""
+    last=readj(mb.latest(s,role)); p=mb.journal(s,role); head=journal_records(p)[-1:] if p.exists() else []
+    return max([int(last.get("seq",0)) if last else 0]+[int(x.get("seq",0)) for x in head])
+
 def journal_invalid(p):
     """The line numbers of the invalid lines, so damage is reported rather than
     skipped in silence. The empty string after a final newline is not a line."""
@@ -213,7 +228,7 @@ def seal_torn_tail(p):
 def find_msg(mb,s,msg_id):
     """The message `<role>:<seq>` in this session, or None."""
     m=re.fullmatch(r"([a-z][a-z0-9-]*):([1-9][0-9]*)",msg_id or "")
-    if not m or m.group(1) not in participants(s): return None
+    if not m or m.group(1) not in journal_roles(s): return None
     p=mb.journal(s,m.group(1))
     if not p.exists(): return None
     for x in journal_records(p):
@@ -226,9 +241,11 @@ def visible(m,role):
 
 def _check_recipients(s,role,named):
     """Every resolved recipient list, explicit or inferred, obeys the same rules."""
+    sb=authority(s)["standby"]
     for x in named:
         if x not in participants(s): raise SystemExit(f"unknown recipient {x!r} (participants: {', '.join(participants(s))})")
         if x==role: raise SystemExit("a participant cannot address itself")
+        if x in sb: raise SystemExit(f"STANDBY_NO_MAIL {x} is on standby: it receives no mail until it holds the reviewer seat")
     if len(set(named))!=len(named): raise SystemExit("--to names a recipient twice")
 
 FORWARD_TTL=2   # forward edges a request may take from its author
@@ -258,7 +275,7 @@ def unread_for(mb,s,role):
         return [(peer,min(seqs),max(seqs))] if seqs else []
     c=v2_cursor(s,role,readj(mb.cursor(s,role),{}) or {}); out=[]
     for snd in [r for r in participants(s) if r!=role]:
-        seqs=[int(m["seq"]) for m in journal_after(mb,s,snd,int(c["from"][snd].get("peer_seq",0))) if visible(m,role)]
+        seqs=[int(m["seq"]) for m in journal_after(mb,s,snd,int(c["from"][snd].get("peer_seq",0))) if visible(m,role) and seat_gate(s,m,role)=="deliver"]
         if seqs: out.append((snd,min(seqs),max(seqs)))
     return out
 
@@ -268,12 +285,12 @@ def address(mb,s,role,kind,expect,to,reply_to,broadcast,internal=False,forward=F
     Schema 1 is the historic pair and keeps its implicit peer; directed-mail
     flags are refused there rather than silently ignored. Schema 2 resolves
     `to[]` from the flags, and returns the fields the message will carry."""
-    others=[r for r in participants(s) if r!=role]
     if schema(s)==1:
         if to or reply_to or broadcast or forward:
             raise SystemExit("--to, --reply-to and --broadcast need an N-party session (start it with --with)")
         the_peer(s,role)
         return {}
+    others=[r for r in participants(s) if r!=role and r not in authority(s)["standby"]]
     if broadcast and forward:
         raise SystemExit("--forward and --broadcast are exclusive: a forward goes to named recipients")
     if broadcast:
@@ -312,10 +329,7 @@ def address(mb,s,role,kind,expect,to,reply_to,broadcast,internal=False,forward=F
                                   f"a forward cannot loop. Reply instead, or ESCALATE to the thread origin")
         return {"to":named,"broadcast":False,"reply_to":reply_to,"thread_id":mref.get("thread_id") or reply_to,
                 "route_trace":trace,"ttl":ttl-1,"forward":True}
-    for x in named:
-        if x not in participants(s): raise SystemExit(f"unknown recipient {x!r} (participants: {', '.join(participants(s))})")
-        if x==role: raise SystemExit("a participant cannot address itself")
-    if len(set(named))!=len(named): raise SystemExit("--to names a recipient twice")
+    _check_recipients(s,role,named)
     if reply_to:
         mref=find_msg(mb,s,reply_to)
         if not mref or not visible(mref,role):
@@ -357,12 +371,12 @@ def authority(s):
     Schema 1 stores nothing: its one peer is the required reviewer, exactly
     the historic rule. Schema 2 freezes the declaration per unit."""
     o=s["owner"]; rec=s.get("authority") or {}
-    adv=list(rec.get("advisers") or [])
+    adv=list(rec.get("advisers") or []); sb=list(rec.get("standby") or [])
     req=rec.get("required_reviewers")
-    if req is None: req=[r for r in participants(s) if r!=o and r not in adv]
-    return {"owner":o,"required_reviewers":list(req),"advisers":adv}
+    if req is None: req=[r for r in participants(s) if r!=o and r not in adv and r not in sb]
+    return {"owner":o,"required_reviewers":list(req),"advisers":adv,"standby":sb}
 
-def declare_authority(parts,owner,advisers):
+def declare_authority(parts,owner,advisers,standby=None):
     """Validate an --advisers declaration and return the record to freeze.
 
     Every non-owner participant not named as an adviser is a required
@@ -373,9 +387,33 @@ def declare_authority(parts,owner,advisers):
     for x in named:
         if x not in parts: raise SystemExit(f"adviser {x} is not a participant (participants: {', '.join(parts)})")
         if x==owner: raise SystemExit(f"adviser {x} is the owner; the owner cannot advise on its own unit")
-    req=[x for x in parts if x!=owner and x not in named]
+    sb=[x.strip() for x in (standby or "").split(",") if x.strip()]
+    if len(parts)>3 and not sb: raise SystemExit(f"a session has 2 or 3 participants, not {len(parts)}; four need --standby with two standbys")
+    if sb:
+        if named: raise SystemExit("--standby and --advisers are exclusive: a standby-seat session has one reviewer seat and its standbys")
+        if len(set(sb))!=len(sb): raise SystemExit("--standby names a participant twice")
+        for x in sb:
+            if x not in parts: raise SystemExit(f"standby {x} is not a participant (participants: {', '.join(parts)})")
+            if x==owner: raise SystemExit(f"standby {x} is the owner; only a reviewer can stand by")
+        pool=[x for x in parts if x!=owner]
+        if len(parts)<3: raise SystemExit("--standby needs three or four participants: the owner, the seat holder and one or two standbys")
+        if len(sb)!=len(pool)-1: raise SystemExit(f"--standby must name every non-owner participant except the seat holder ({len(pool)-1} of {', '.join(pool)})")
+        if [x for x in pool if x in sb]!=sb: raise SystemExit(f"--standby must list the standbys in participant order ({', '.join(x for x in pool if x in sb)})")
+        if any(host_of(x) not in SEAT_HOSTS for x in pool):
+            raise SystemExit(f"--standby is for reviewer accounts that read their own quota: every non-owner participant must be a {' or '.join(SEAT_HOSTS)} participant")
+    req=[x for x in parts if x!=owner and x not in named and x not in sb]
     if not req: raise SystemExit("--advisers leaves no required reviewer; at least one non-owner participant must be required to agree")
-    return {"required_reviewers":req,"advisers":[x for x in parts if x in named]}
+    rec={"required_reviewers":req,"advisers":[x for x in parts if x in named]}
+    if sb: rec["standby"]=sb
+    return rec
+
+def pool_beyond_1_6(rec):
+    """Whether a standby declaration needs the 1.7 pool rules: more than one
+    standby, or a seat account that is not Codex. A 1.6 build would read only
+    the first standby, or apply Codex-only rules, so such a session requires
+    `standby-pool` (spec T-6)."""
+    sb=rec.get("standby") or []
+    return len(sb)>1 or any(host_of(x)!="codex" for x in rec["required_reviewers"]+sb)
 
 def handoff_authority(s,new_owner):
     """The reviewer sets after `new_owner` takes the unit over, or a refusal.
@@ -446,7 +484,7 @@ def pause_line(s,role,rec):
 
 def authority_line(owner,rec,label=None):
     return (f"AUTHORITY{' unit='+label if label else ''} owner={owner} required={','.join(rec.get('required_reviewers') or []) or '-'} "
-            f"advisers={','.join(rec.get('advisers') or []) or '-'}")
+            f"advisers={','.join(rec.get('advisers') or []) or '-'}"+(f" standby={','.join(rec['standby'])}" if rec.get("standby") else ""))
 def parse_ts(v):
     if not v: return None
     if v.isdigit(): return float(v)
@@ -695,6 +733,7 @@ def handle_start_time(h):
 # Shared with pair-conductor.py, which aliases them: one implementation, and the
 # conductor keeps depending on this module, never the reverse.
 CREATE_SUSPENDED = 0x4
+CREATE_NO_WINDOW = 0x08000000
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 JOB_EXTENDED_LIMITS = 9
 PROCESS_TERMINATE, PROCESS_SET_QUOTA, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE = 0x1, 0x100, 0x1000, 0x100000
@@ -1489,12 +1528,16 @@ class MB:
         s=s or require(self,role,allow_paused=True); p=self.health(s,role); old=readj(p,{}) or {}
         changed=any((old.get("status")!=status,old.get("reason")!=reason,old.get("resume_at")!=resume))
         obj={"role":role,"status":status,"generation":int(old.get("generation",0))+(1 if changed or not old else 0),"updated_at":now(),"reason":reason,"resume_at":resume}; atomic(p,obj); return obj
-    def post(self,role,kind,body,expect=False,expect_sid=None,to=None,reply_to=None,broadcast=False,internal=False,forward=False,extra=None,expect_unit=UNPINNED):
+    def post(self,role,kind,body,expect=False,expect_sid=None,to=None,reply_to=None,broadcast=False,internal=False,forward=False,extra=None,expect_unit=UNPINNED,seat_epoch=None):
         s=require(self,role,allow_paused=True)
         if expect_sid and s["session_id"]!=expect_sid:
             raise SystemExit(f"session changed under this command (expected {expect_sid}, active {s['session_id']})")
         if expect_unit is not UNPINNED and s.get("unit_id")!=expect_unit:
             raise SystemExit(f"unit changed under this command (expected {expect_unit}, active {s.get('unit_id')})")
+        # A seat notice belongs to the transition that left this epoch. A later
+        # transition posts its own, and may have moved a recipient off the seat
+        # (T-6), so a superseded notice is not posted: None.
+        if seat_epoch is not None and s.get("ownership_epoch")!=seat_epoch: return None
         # Checked on THIS snapshot, the one that chooses the journal. A check made
         # by the caller on an earlier read could validate one session and let the
         # append land in a replacement session with different participants.
@@ -1510,7 +1553,10 @@ class MB:
         # back — it IS the peer executing, which is the only evidence that ever
         # mattered. The whole PAUSE RECORD is captured, not just its role, so a
         # post begun under one pause cannot clear a newer same-role replacement.
-        entry_pause=pauses(s).get(role)
+        # A seat account's pause clears only by its own quota reading or its
+        # join (T-6): its seat notices are posted while it is paused, and a
+        # verdict landing after an out-of-turn move must not mark it healthy.
+        entry_pause=None if role in seat_pool(s) else pauses(s).get(role)
         if entry_pause:
             # Persisted BEFORE the append. Reaching this line is already the
             # proof, so a failed append may lose the message but must not leave
@@ -1554,8 +1600,7 @@ class MB:
             # own last record. `latest` is written after the append, so a crash
             # between the two left it one behind, and the next post reused the
             # seq, giving two messages one msg_id.
-            last=readj(self.latest(s,role)); head=journal_records(p)[-1:] if p.exists() else []
-            seq=max([int(last.get("seq",0)) if last else 0]+[int(x.get("seq",0)) for x in head])+1
+            seq=journal_head(self,s,role)+1
             seal_torn_tail(p)
             m={"seq":seq,"at":now(),"role":role,"kind":kind,"work_unit":s["work_unit"],"unit_id":s.get("unit_id"),"expect_reply":bool(expect),"body":body.strip()}
             # The owner as this message's own snapshot saw it. The append lands
@@ -1563,9 +1608,11 @@ class MB:
             # arrive after it; the stamp, not the arrival, says whether its
             # author wrote it as the owner.
             if schema(s)==2: m["owner"]=s["owner"]
+            # The seat epoch it was addressed under, for the seat gate (T-6).
+            if standby_on(s): m["epoch"]=s["ownership_epoch"]
             # Each writer states the protocol on its first record, so a reader of one
             # journal alone knows the rules it was written under.
-            if seq==1: m["protocol"]=PROTOCOL
+            if seq==1: m["protocol"]=session_protocol(s)
             if fields:
                 mid=f"{role}:{seq}"
                 m.update({"msg_id":mid,"to":fields["to"],"reply_to":fields["reply_to"],"broadcast":fields["broadcast"],
@@ -1603,8 +1650,9 @@ class MB:
                 # outside the lock, so a post begun before a boundary can arrive
                 # after it — clearing a wait that belongs to the new unit, or
                 # installing an expected reply for a unit that is over. Health
-                # recovery above is session-level and stays unconditional.
-                if fresh.get("unit_id")==m.get("unit_id"):
+                # recovery above is session-level and stays unconditional. A seat
+                # move is such a boundary too (T-6).
+                if fresh.get("unit_id")==m.get("unit_id") and m.get("epoch",fresh.get("ownership_epoch"))==fresh.get("ownership_epoch"):
                     if schema(fresh)==1:
                         w=fresh.get("waiting")
                         if w and w.get("for_role")==role: fresh["waiting"]=None
@@ -1701,7 +1749,7 @@ def start_participants(role,with_):
     if len(set(named))!=len(named): raise SystemExit("--with names a participant twice")
     parts=[role]+[x for x in named if x!=role]
     if len(parts)!=len(named)+1: raise SystemExit("--with must not repeat the starting role")
-    if not 2<=len(parts)<=3: raise SystemExit(f"a session has 2 or 3 participants, not {len(parts)}")
+    if not 2<=len(parts)<=4: raise SystemExit(f"a session has 2 to 4 participants, not {len(parts)}")
     return parts
 
 @contextlib.contextmanager
@@ -1768,6 +1816,7 @@ def build_mismatch(bs):
     return f"BUILD_MISMATCH {pairs} (update {','.join(old)} to {'.'.join(map(str,new))}; host-notes, installs)"
 
 def start(a):
+    host_name_check(a)
     repo=root(a.repo,no_vcs=getattr(a,"no_vcs",False)); mb=MB(repo); task=body(a).strip()
     # An existing mailbox's recorded backend wins over the flag: `root` has
     # already refused the two ways they could genuinely disagree, so what is left
@@ -1777,13 +1826,25 @@ def start(a):
     # malformed one should fail without having taken a lock other terminals wait on.
     comps,absent=load_companion_decl(repo)
     parts=start_participants(a.role,getattr(a,"with_",None))
-    auth=declare_authority(parts,a.role,getattr(a,"advisers",None))
+    auth=declare_authority(parts,a.role,getattr(a,"advisers",None),getattr(a,"standby",None))
     # Strict unless asked otherwise. Legacy is an explicit choice for a peer on
     # an older build, never a fallback this command takes on its own.
     pol=getattr(a,"signoff",None) or "strict"
+    if getattr(a,"allow_waiter_off",False):
+        if getattr(a,"wake",None)!="native": raise SystemExit("--allow-waiter-off needs --wake native")
+        if pol!="strict": raise SystemExit("--allow-waiter-off needs a strict session; it is refused with --signoff legacy")
     if pol not in SIGNOFFS: raise SystemExit(f"--signoff must be one of {', '.join(SIGNOFFS)}")
-    snap=bool(getattr(a,"review_snapshot",False))
-    if snap and pol!="strict": raise SystemExit("--review-snapshot needs strict sign-off; a --signoff legacy session cannot enforce it")
+    if getattr(a,"standby",None) and pol!="strict": raise SystemExit("--standby needs a strict session; it is refused with --signoff legacy")
+    if getattr(a,"standby",None) and getattr(a,"wake",None)=="native":
+        raise SystemExit("--standby is refused with --wake native: a seat account is woken only by its own notifier, which reads its quota first")
+    want,decline=bool(getattr(a,"review_snapshot",False)),bool(getattr(a,"no_review_snapshot",False))
+    if want and decline:
+        raise SystemExit("--review-snapshot and --no-review-snapshot contradict each other; pass one")
+    if want and pol!="strict":
+        raise SystemExit("--review-snapshot needs strict sign-off; a --signoff legacy session cannot enforce it")
+    # On unless declined, where every participant's host is known to implement
+    # it. A native participant's build may not, so LocalPilot stays opt-in.
+    snap=want or (not decline and pol=="strict" and all(host_of(r) in SNAPSHOT_DEFAULT_HOSTS for r in parts))
     with container_rollback(mb.base), Lock(mb.lock):
         # Inside the lock. Outside it, `start` could read info/exclude, see the
         # rule and skip, while a concurrent `purge` removed that same rule under
@@ -1815,6 +1876,19 @@ def start(a):
         # refuses an instance-named session before it reads a single record.
         if any(r not in PARTICIPANTS for r in parts): s["requires"]=sorted(set(s.get("requires") or [])|{"participant-instances"})
         if snap: s["requires"]=sorted(set(s.get("requires") or [])|{SNAPSHOT})
+        # Optional (V-5): an older reader operates the session with mailbox wake only.
+        if getattr(a,"wake",None)=="native": s["wake"]={"requested":"native"}
+        # Required (V-8): a reader without waiter policies must refuse a session
+        # in which a participant may run with no waiter.
+        if getattr(a,"allow_waiter_off",False): s["requires"]=sorted(set(s.get("requires") or [])|{WAITER_OFF})
+        # Required (V-8): a reader without the seat rules would deliver mail to
+        # the standby and let a paused account's post clear its own pause.
+        if getattr(a,"standby",None):
+            s["requires"]=sorted(set(s.get("requires") or [])|{STANDBY}|({POOL} if pool_beyond_1_6(auth) else set()))
+        # Required: an older build's participant pattern cannot read an agy
+        # participant's message ids, so it must refuse the session outright.
+        if any(host_of(r)=="agy" for r in parts): s["requires"]=sorted(set(s.get("requires") or [])|{HOST_AGY})
+        s["protocol"]=session_protocol(s)
         for area in ("journal","latest","health","cursor"): (mb.sd(s)/area).mkdir(parents=True,exist_ok=True)
         if rows is not None: write_manifest(mb.manifest(s),rows)
         # Not gated on the anchor's mode: a Git anchor may declare a no-VCS
@@ -1840,6 +1914,7 @@ def start(a):
     for c in s["companions"]: print(companion_line(c))
     for c in s["absent_companions"]: print(absent_line(c))
     notifier_hint(repo,a.role,sid)
+    bind_native(mb,s,a.role,getattr(a,"host_name",None))
     return 0
 
 def notifier_hint(repo,role,sid):
@@ -1848,19 +1923,29 @@ def notifier_hint(repo,role,sid):
     Only inside Codex (CODEX_THREAD_ID set) and only for a codex role: without a
     notifier, mail that arrives after a Codex turn ends waits for a human, and
     the foreground wait that replaces it costs a model call per tool yield.
-    Reads the notifier's state file and nothing else; it never starts one."""
+    Reads the notifier's state file and nothing else; it never starts one.
+    The hint runs after start/join has committed, so a missing, damaged or
+    non-object file reads as no live notifier and never fails the command."""
     if not (role=="codex" or role.startswith("codex-")) or not os.environ.get("CODEX_THREAD_ID"): return
-    st=readj(Path(repo)/PAIR_DIR/"notifier"/f"{role}.json",{}) or {}
-    if not isinstance(st,dict): st={}
-    pid=pid_of(st.get("pid"))
-    if (pid and st.get("session_id")==sid and st.get("thread")==os.environ["CODEX_THREAD_ID"]
-            and st.get("pid_started") is not None and process_exists(pid) is True
-            and process_start_time(pid)==st.get("pid_started")):
+    p=Path(repo)/PAIR_DIR/"notifier"/f"{role}.json"
+    st=read_obj(p) or {}
+    if notifier_proc_live(st,sid,os.environ["CODEX_THREAD_ID"]):
         return  # the recorded process, still running: its pid and start time both match
     print(f"NOTIFIER_HINT no live notifier wakes this Codex thread for {role}: run codex-notifier.py start --repo \"{repo}\" --role {role} "
           "(codex-notifier.py check verifies one; host-notes, Codex notifier)",file=sys.stderr)
 
+def agy_quota_hint(s,role):
+    """One stderr line reminding an agy seat-pool account to run its quota reader.
+
+    Only inside agy (ANTIGRAVITY_AGENT set): the reader is agy's own background
+    task, and its exit is what wakes agy when the seat comes to it or its quota
+    is back. Off stdout, which the protocol pins."""
+    if host_of(role)!="agy" or not os.environ.get("ANTIGRAVITY_AGENT") or not standby_on(s) or role not in seat_pool(s): return
+    print(f"AGY_QUOTA_HINT role={role}: keep agy-quota.py --role {role} running as a background task beside your watch; "
+          "its exit wakes you when the seat comes to you or your quota is back (host-notes, Antigravity CLI)",file=sys.stderr)
+
 def join(a):
+    host_name_check(a)
     repo=root(a.repo); mb=MB(repo); end=None if a.timeout==0 else time.monotonic()+a.timeout
     while True:
         s=mb.active()
@@ -1886,8 +1971,10 @@ def join(a):
                 # Session first, for the same reason as post: it is the record
                 # that blocks work, so an interruption leaves the pre-recovery
                 # state whole instead of health=ready beside a surviving pause.
+                seat,notes=None,[]
                 if a.role in pauses(s):
-                    clear_pause(s,a.role); s["updated_at"]=now(); mb.save(s)
+                    clear_pause(s,a.role); seat,notes=seat_after_recovery(mb,s,a.role)
+                    settle_status(s); s["updated_at"]=now(); mb.save(s)
                 # Advertise, and upgrade to acknowledged delivery only when both
                 # roles have. Under this lock and before the HELLO below, so the
                 # first message the pair exchanges is already delivered under
@@ -1900,9 +1987,18 @@ def join(a):
                 if changed: s["updated_at"]=now(); mb.save(s)
                 mb.set_health(a.role,"ready",s=s)
                 record_build(mb,s,a.role)
+                if not seat:
+                    seat,notes=seat_claim(mb,s,a.role)
+                    if seat: settle_status(s); s["updated_at"]=now(); mb.save(s)
+            # Its own binding, before the HELLO below, so that message's wake
+            # stands for the resync a new binding owes (N-5a).
+            bind_native(mb,s,a.role,getattr(a,"host_name",None))
+            native_inputs(mb,s,a.role,getattr(a,"wake_inputs",None),getattr(a,"waiter",None))
             # post takes the lock itself, so it happens outside — pinned to the
             # session id resolved above rather than to whatever is current.
-            if a.role!=s["driver"] and was!="ready":
+            post_notices(mb,s,notes)
+            standby=schema(s)==2 and a.role in authority(s)["standby"]
+            if a.role!=s["driver"] and was!="ready" and not standby:
                 mb.post(a.role,"HELLO","joined; navigator ready",expect_sid=s["session_id"],
                         broadcast=schema(s)==2,internal=True)
             # The lock is released by now, so re-confirm before announcing a task.
@@ -1914,6 +2010,8 @@ def join(a):
             rl='driver' if a.role==s['driver'] else 'navigator'
             print(f"JOINED session={s['session_id']} role={rl} peer={peers[0]} work={s['work_unit']}" if len(peers)==1 else
                   f"JOINED session={s['session_id']} role={rl} peers={','.join(peers)} work={s['work_unit']}")
+            if seat: print(seat)
+            if standby: print(f"STANDBY role={a.role} seat={authority(s)['required_reviewers'][0]}: you receive no mail and need no waiter until you hold the reviewer seat")
             if hasattr(a,"anchor_source"): print(anchor_line(a))
             for line in vcs_lines(repo,s): print(line)
             # Before the task, not after. A navigator that learns the review
@@ -1924,6 +2022,7 @@ def join(a):
             mm=build_mismatch(builds(mb,s))
             if mm: print(mm,file=sys.stderr)
             notifier_hint(repo,a.role,s["session_id"])
+            agy_quota_hint(s,a.role)
             print(f"TASK:\n{s['task']}"); return 0
         if end is not None and time.monotonic()>=end: return 1
         time.sleep(a.poll)
@@ -2101,7 +2200,7 @@ def consume(mb,role,stale,expect_sid=None):
         def head(m):
             u=f" [{unit_label(m.get('work_unit'),m.get('unit_id'))}]" if m.get("work_unit") else ""
             r=f" REDELIVERED n={n[m['seq']]}" if n.get(m["seq"],0)>1 else ""
-            return f"PEER {m['role']} #{m['seq']} {m['kind']}{u}{' REPLY_REQUIRED' if m.get('expect_reply') else ''}{r}"
+            return f"PEER {m['role']} #{m['seq']} {m['kind']}{u}{snapshot_mark(m)}{' REPLY_REQUIRED' if m.get('expect_reply') else ''}{r}"
         return "\n\n".join(head(m)+("\n"+m['body'] if m.get('body') else "")+art_lines(m) for m in msgs), commit
     peer=the_peer(s,role)
     h=readj(mb.health(s,peer),{}) or {}; gen=int(h.get("generation",0)); seen=int(c.get("peer_health_generation",0)); status=h.get("status")
@@ -2153,7 +2252,11 @@ def consume_v2(mb,s,role,stale,expect_sid):
         st=frm.setdefault(snd,{"peer_seq":0,"delivered_seq":0,"delivered_counts":{}})
         head=True
         for m in journal_after(mb,s,snd,int(st.get("peer_seq",0))):
-            if not visible(m,role):
+            gate=seat_gate(s,m,role) if visible(m,role) else "skip"
+            # Held mail ends this sender's scan without moving the cursor past
+            # it: the role may take the seat before its next read.
+            if gate=="hold": break
+            if gate=="skip":
                 if head or not acking: st["peer_seq"]=int(m["seq"])
                 continue
             if acking:
@@ -2208,11 +2311,14 @@ def consume_v2(mb,s,role,stale,expect_sid):
             # keeps the historic heading. In a triad the reader needs to see who
             # else got it and which id to --reply-to or acknowledge.
             mk=route_marks(m) if len(others)>1 else ""
-            return f"PEER {m['role']} #{m['seq']} {m['kind']}{u}{mk}{' REPLY_REQUIRED' if m.get('expect_reply') else ''}{rd}"
+            return f"PEER {m['role']} #{m['seq']} {m['kind']}{u}{mk}{snapshot_mark(m)}{' REPLY_REQUIRED' if m.get('expect_reply') else ''}{rd}"
         return "\n\n".join(head_line(m)+("\n"+m['body'] if m.get('body') else "")+art_lines(m) for m in out), commit
     # Health and resume notices, per sender.
-    hs=c["health"]
+    hs=c["health"]; pool=seat_pool(s)
     for snd in others:
+        # The two seat accounts never act on each other's health, only the
+        # owner does, and each notice would cost a seat holder a turn.
+        if role in pool and snd in pool: continue
         h=readj(mb.health(s,snd),{}) or {}; gen=int(h.get("generation",0)); hc=hs.setdefault(snd,{})
         status=h.get("status")
         if gen>int(hc.get("gen",0)):
@@ -2245,16 +2351,23 @@ def emit(text):
     """Write one delivery to stdout and prove it landed before the caller commits."""
     print(text); sys.stdout.flush()
 
+def ack_first(mb,a):
+    """Apply the command's --ack-through, when it gave one, before its own work."""
+    if getattr(a,"ack_through",None) is None:
+        return
+    with Lock(mb.lock):
+        apply_ack(mb,require(mb,a.role,allow_paused=True),a.role,a.ack_through)
+
 def watch(a,block=True):
     mb=MB(root(a.repo)); end=None if not block or a.timeout==0 else time.monotonic()+a.timeout
     # A blocking watch belongs to the session it started on. Without this a fast
     # park+start hands the waiting navigator the NEW task's mail while it is
     # still holding the old task in context, with no join and no HELLO.
-    start_sid=(mb.active() or {}).get("session_id")
+    s0=mb.active(); start_sid=(s0 or {}).get("session_id")
+    if s0 and a.role in participants(s0): binding_notice(mb,s0,a.role)
     # "Acknowledge, then re-arm" as one command, so the skill's loop never has a
     # window where processed mail is still unacknowledged and redelivered.
-    if getattr(a,"ack_through",None) is not None:
-        with Lock(mb.lock): apply_ack(mb,require(mb,a.role,allow_paused=True),a.role,a.ack_through)
+    ack_first(mb,a)
     while True:
         out,commit=consume(mb,a.role,a.stale_after,expect_sid=start_sid)
         if out: emit(out); commit(); return 0
@@ -2284,10 +2397,16 @@ def health(a):
         # failed pause write applies nothing, and a failed health write leaves
         # the pause in force with a stale line: writes stay denied, and rerunning
         # the same command fixes it.
-        if a.status=="rate_limited": set_pause(s,a.role,{"role":a.role,"reason":a.reason or "rate_limit","resume_at":resume,"at":now()})
+        seat,notes=None,[]
+        if a.status=="rate_limited":
+            first=a.role not in pauses(s)
+            set_pause(s,a.role,{"role":a.role,"reason":a.reason or "rate_limit","resume_at":resume,"at":now()})
+            seat,notes=seat_after_pause(mb,s,a.role,first); settle_status(s)
         s["updated_at"]=now(); mb.save(s)
         mb.set_health(a.role,a.status,a.reason,resume,s=s)
-    print(f"HEALTH role={a.role} status={a.status}"+(f" resume_at={resume}" if resume else "")); return 0
+    print(f"HEALTH role={a.role} status={a.status}"+(f" resume_at={resume}" if resume else ""))
+    if seat: print(seat)
+    post_notices(mb,s,notes); return 0
 
 def append_fact(p,rec):
     """Append one delivery-fact record the way journals are appended: seal a
@@ -2300,7 +2419,7 @@ def addressed_to(s,m,role):
     named or broadcast recipient in a directed session."""
     if m.get("role")==role: return False
     if "to" not in m: return True
-    return role in (m.get("to") or []) or bool(m.get("broadcast"))
+    return (role in (m.get("to") or []) or bool(m.get("broadcast"))) and seat_gate(s,m,role)=="deliver"
 
 def refuse(code,why):
     print(f"REFUSED {code}: {why}",file=sys.stderr); return 5
@@ -2451,8 +2570,8 @@ def push_all():
     live endpoint, then record every attempt in the sender's push facts (P-3,
     D-6). Runs after the command, holding no lock. It never changes the
     command's exit status or output."""
-    todo=list(PUSHES); PUSHES.clear()
-    if not todo or os.environ.get("PAIR_NO_PUSH")=="1": return
+    todo=list(PUSHES); PUSHES.clear(); resyncs=list(RESYNCS); RESYNCS.clear()
+    if not (todo or resyncs) or os.environ.get("PAIR_NO_PUSH")=="1": return
     # Every step is isolated per recipient: one unreadable endpoint, or one
     # failed record, affects that recipient only (P-3). Nothing depends on a
     # push (P-7), so no failure here changes the command's exit status.
@@ -2469,8 +2588,13 @@ def push_all():
                      "msg_id":m.get("msg_id") or f"{m['role']}:{m['seq']}","from":m["role"]}
                 jobs.append((mb,s,m["role"],r,ep,req))
             except (OSError,ValueError,KeyError,TypeError,AttributeError): continue
-    if not jobs: return
+    # Native wake (N-5) shares the one deadline: both kinds start together, and
+    # neither waits for the other. A default session plans none.
+    try: wakes=native_plan(todo,resyncs) if any(native(s) for _,s,_ in todo) or resyncs else []
+    except (OSError,ValueError,KeyError,TypeError,AttributeError): wakes=[]
+    if not jobs and not wakes: return
     deadline=time.monotonic()+PUSH_DEADLINE; running=[]
+    if wakes: native_start(wakes,deadline)
     for job in jobs:
         out=["failed"]
         try:
@@ -2478,6 +2602,7 @@ def push_all():
             th.start()
         except RuntimeError: th=None
         running.append((job,th,out))
+    if wakes: native_finish(wakes,deadline)
     for _,th,_ in running:
         if th: th.join(max(0.0,deadline-time.monotonic()))
     for (mb,s,sender,r,_,req),th,out in running:
@@ -2485,6 +2610,723 @@ def push_all():
         try:
             with mb.role_locked(s,sender,closed_ok=True):
                 append_fact(mb.pushes(s,sender),{"msg_id":req["msg_id"],"to":r,"generation":req["generation"],"at":now(),"outcome":outcome})
+        except (OSError,ValueError,SystemExit): continue
+
+# Native wake (spec §8c). In a session started with `--wake native`, a post
+# also wakes each recipient through the recipient's own host: `codex queue`
+# for a Codex thread. It is a content-free hint, like a push: the journal stays
+# the record, and nothing depends on a wake (N-8). A default session never
+# reaches any of this: no binding, no fact, no process, no import.
+NATIVE_PROTOCOL="1.5"
+WAKE_RESERVE=0.35  # of the push deadline, kept for ending a cut process tree
+UUID_RE=re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+HOST_NAME_RE=re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+BOUND_AT_RE=re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+MSG_ID_RE=re.compile(PARTICIPANT_RE+r":[1-9][0-9]{0,11}")
+RESYNCS=[]  # (mb, session, role, binding generation), queued by a binding transition
+
+def native(s):
+    w=s.get("wake") if isinstance(s,dict) else None
+    return isinstance(w,dict) and w.get("requested")=="native"
+
+def host_of(role): return role.split("-",1)[0]
+
+def resume_count(s):
+    return sum(1 for e in (s.get("events") or []) if isinstance(e,dict) and e.get("event")=="resumed")
+
+def binding_path(mb,s,role): return mb.file(s,"bindings",role,"json")
+def wakes_path(mb,s,role): return mb.file(s,"wakes",role,"jsonl")
+
+def read_binding(p):
+    """The binding record at `p`: a dict, None when there is none, or
+    `"malformed"` when the file exists but is not a JSON object. Never raises
+    for a bad record: a binding only ever decides whether a hint is sent."""
+    try: raw=p.read_bytes()
+    except FileNotFoundError: return None
+    except OSError: return "malformed"
+    try: rec=json.loads(raw.decode("utf-8"))
+    except ValueError: return "malformed"  # bad JSON and bytes that are not UTF-8 alike
+    return rec if isinstance(rec,dict) else "malformed"
+
+def binding_problem(s,role,rec):
+    """Why `rec` is not a valid binding of `role` in `s` (N-2), as the skip
+    reason a wake fact records, or None when it is valid."""
+    if rec is None: return "no-binding"
+    count=lambda v,lo: type(v) is int and v>=lo  # never a bool, never below lo
+    if rec=="malformed" or not (type(rec.get("v")) is int and rec["v"]==1) or rec.get("role")!=role \
+            or not count(rec.get("generation"),1) or not isinstance(rec.get("session_id"),str): return "malformed"
+    if rec.get("retired") is True: return "retired"
+    if rec.get("session_id")!=s.get("session_id"): return "foreign"
+    host=rec.get("host"); text=lambda k,rx: isinstance(rec.get(k),str) and rx.fullmatch(rec[k]) is not None
+    if host!=host_of(role) or not count(rec.get("resumes"),0) or not text("bound_at",BOUND_AT_RE) \
+            or not (host=="codex" and text("thread_id",UUID_RE)
+                    or host=="claude" and text("claude_session_id",UUID_RE) and text("session_name",HOST_NAME_RE)): return "malformed"
+    if s.get("status")!="active" or rec["resumes"]!=resume_count(s): return "stale"
+    return None
+
+def binding_generation(rec):
+    return rec["generation"] if isinstance(rec,dict) and type(rec.get("generation")) is int else 0
+
+def own_generation(mb,s,role):
+    """`role`'s own valid binding generation, or None."""
+    rec=read_binding(binding_path(mb,s,role))
+    return rec["generation"] if binding_problem(s,role,rec) is None else None
+
+def host_name_check(a):
+    if getattr(a,"host_name",None) and host_of(a.role)!="claude":
+        raise SystemExit("--host-name is for a Claude participant")
+
+def routing_identity(host,rec):
+    """The fields a binding routes by (N-5a): Codex `thread_id`; Claude the
+    session id and name together."""
+    keys=("thread_id",) if host=="codex" else ("claude_session_id","session_name")
+    return {k:rec.get(k) for k in keys}
+
+def own_identity(role,host_name):
+    """This terminal's own routing identity from its environment (N-3), as
+    `(identity, None)` or `(None, reason)`."""
+    if host_of(role)=="codex":
+        tid=os.environ.get("CODEX_THREAD_ID")
+        if not tid: return None,"no-thread-id"
+        return ({"thread_id":tid},None) if UUID_RE.fullmatch(tid) else (None,"malformed")
+    cid=os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not cid: return None,"no-session-id"
+    if not UUID_RE.fullmatch(cid): return None,"malformed"
+    if not host_name: return None,"no-host-name"
+    if not HOST_NAME_RE.fullmatch(host_name): return None,"malformed"
+    return {"claude_session_id":cid,"session_name":host_name},None
+
+def bind_native(mb,s,role,host_name=None,rebinding=False):
+    """Write `role`'s binding from its own environment (N-2, N-3). Only in a
+    native-wake session, and only for a Codex or Claude participant: Codex
+    from its own `CODEX_THREAD_ID`, Claude from its own
+    `CLAUDE_CODE_SESSION_ID` plus the name passed with `--host-name`.
+    Returns `("bound", generation)` on a binding transition (N-5a),
+    `("same", generation)` when that identity is already bound, or
+    `("refused", reason)`; None when the session or host has no binding.
+    A Claude participant that is the only Claude in the session, and gave no
+    identity, is skipped silently: no direction could use its binding."""
+    host=host_of(role)
+    if not native(s) or host not in ("codex","claude"): return None
+    p=binding_path(mb,s,role)
+    ident,why=own_identity(role,host_name)
+    if why:
+        if host=="claude" and not rebinding and not host_name and not any(host_of(r)=="claude" for r in participants(s) if r!=role):
+            return None
+        old=read_binding(p)
+        keeps=f"binding generation={old['generation']} stays until unbind or rebind" if binding_problem(s,role,old) is None else "mailbox wake only"
+        print(f"WAKE_BINDING_SKIPPED role={role} reason={why}; {keeps}",file=sys.stderr); return ("refused",why)
+    with mb.role_locked(s,role):
+        old=read_binding(p)
+        if binding_problem(s,role,old) is None and routing_identity(host,old)==ident: return ("same",old["generation"])
+        gen=binding_generation(old)+1
+        p.parent.mkdir(parents=True,exist_ok=True)
+        atomic(p,{"v":1,"session_id":s["session_id"],"role":role,"host":host,**ident,
+                  "generation":gen,"resumes":resume_count(s),"bound_at":now()})
+    RESYNCS.append((mb,s,role,gen))
+    return ("bound",gen)
+
+def binding_notice(mb,s,role):
+    """A read-only command's one-line notice that this terminal's own host id
+    is not the one its binding names (N-3). It never writes."""
+    host=host_of(role)
+    if not native(s) or host not in ("codex","claude"): return
+    key="thread_id" if host=="codex" else "claude_session_id"
+    mine=os.environ.get("CODEX_THREAD_ID" if host=="codex" else "CLAUDE_CODE_SESSION_ID"); rec=read_binding(binding_path(mb,s,role))
+    if mine and binding_problem(s,role,rec) is None and rec.get(key)!=mine:
+        print(f"BINDING_MISMATCH role={role} run=rebind",file=sys.stderr)
+
+def rebind(a):
+    mb=MB(root(a.repo)); s=require(mb,a.role,allow_paused=True)
+    if not native(s): raise SystemExit("REBIND_REFUSED: this session did not request native wake (start --wake native)")
+    host=host_of(a.role)
+    if host not in ("codex","claude"): raise SystemExit(f"REBIND_REFUSED: {a.role} has no native wake binding; its mail arrives by the mailbox wake")
+    if a.host_name and host!="claude": raise SystemExit("REBIND_REFUSED: --host-name is for a Claude participant")
+    # A Claude rebind always names the session afresh, as its host reports it
+    # now: a stored name may no longer be this session's (N-3).
+    how,val=bind_native(mb,s,a.role,a.host_name,rebinding=True)
+    if how=="refused": return 1
+    native_inputs(mb,s,a.role,a.wake_inputs)
+    print(f"BOUND role={a.role} generation={val}"+(" unchanged" if how=="same" else "")); return 0
+
+def unbind(a):
+    mb=MB(root(a.repo)); s=require(mb,a.role,allow_paused=True)
+    p=binding_path(mb,s,a.role)
+    with mb.role_locked(s,a.role):
+        old=read_binding(p)
+        if old is None or (isinstance(old,dict) and old.get("retired") is True):
+            print(f"NOT_BOUND role={a.role}"); return 0
+        gen=binding_generation(old)+1
+        atomic(p,{"v":1,"session_id":s["session_id"],"role":a.role,"retired":True,"generation":gen,
+                  "retired_at":now(),"reason":a.reason or "unbind"})
+    print(f"UNBOUND role={a.role} generation={gen}"); return 0
+
+# Waiter policy and wake proofs (N-1, N-10, N-11). The inputs a proof is
+# fingerprinted over are attested by each participant from its own host: the
+# harness launches no host to read them, and accepts only these keys and values.
+VERSION_RE=re.compile(r"[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?")
+INPUT_RULES={
+    "codex":{"host_version":VERSION_RE,"attach":{"daemon","embedded"},"app_server":VERSION_RE,
+             "permission_class":{"read-only","workspace-write","danger-full-access","bypass"}},
+    "claude":{"host_version":VERSION_RE,"inbound":{"accept","unset","refuse"},
+              "permission_class":{"default","acceptEdits","plan","plan-bypass-available","auto","dontAsk","bypassPermissions"}},
+}
+ATTEST={"no-waiter","turn-ended","hint-started-turn"}
+# The only directions a proof can describe, and the wake fact each must cite.
+NATIVE_PROOF_OUTCOME={"codex-queue":"submitted","claude-sendmessage":"instructed"}
+WAITER_OFF="native-waiter-off"
+
+def inputs_path(mb,s,role): return mb.sd(s)/"inputs"/f"{role}.json"
+def waiters_path(mb,s,role): return mb.sd(s)/"waiters"/f"{role}.json"
+def proofs_path(mb,s,role): return mb.sd(s)/"proofs"/f"{role}.jsonl"
+
+def parse_inputs(role,text):
+    """`k=v,...` for `role`'s host, every key known and every value valid, every
+    key present; (inputs, None) or (None, reason)."""
+    rules=INPUT_RULES.get(host_of(role))
+    if not rules: return None,"no-inputs-for-host"
+    out={}
+    for part in (text or "").split(","):
+        k,eq,v=part.strip().partition("=")
+        if not eq or k not in rules or k in out: return None,f"bad-key:{k or '-'}"
+        ok=rules[k].fullmatch(v) is not None if hasattr(rules[k],"fullmatch") else v in rules[k]
+        if not ok: return None,f"bad-value:{k}"
+        out[k]=v
+    missing=sorted(set(rules)-set(out))
+    return (None,"missing:"+"+".join(missing)) if missing else (out,None)
+
+def own_binding(mb,s,role):
+    """`role`'s valid binding when this terminal's own host id is the one it
+    names, else None: inputs and proofs are written only from that identity."""
+    rec=read_binding(binding_path(mb,s,role))
+    if binding_problem(s,role,rec) is not None: return None
+    host=host_of(role)
+    mine=os.environ.get("CODEX_THREAD_ID" if host=="codex" else "CLAUDE_CODE_SESSION_ID")
+    key="thread_id" if host=="codex" else "claude_session_id"
+    return rec if mine and rec.get(key)==mine else None
+
+def read_obj(p):
+    """A JSON object from `p`, or None when it is missing, unreadable, malformed
+    or not an object: a damaged record never decides anything and never raises."""
+    try: rec=readj(p)
+    except (OSError,ValueError,TypeError): return None
+    return rec if isinstance(rec,dict) else None
+
+def inputs_snapshot(mb,s,role):
+    """`(generation, inputs)` from one read of `role`'s binding and inputs, when
+    the inputs were attested under that valid binding; else None."""
+    b=read_binding(binding_path(mb,s,role))
+    if binding_problem(s,role,b) is not None: return None
+    rec=read_obj(inputs_path(mb,s,role))
+    if rec is None or rec.get("v")!=1 or rec.get("session_id")!=s["session_id"] or rec.get("role")!=role \
+            or rec.get("host")!=host_of(role) or rec.get("evidence")!="attested" \
+            or type(rec.get("generation")) is not int or rec.get("generation")!=b["generation"] \
+            or rec.get("identity")!=routing_identity(host_of(role),b): return None
+    raw=rec.get("inputs")
+    if not isinstance(raw,dict) or not all(isinstance(k,str) and isinstance(v,str) for k,v in raw.items()): return None
+    inp,why=parse_inputs(role,",".join(f"{k}={v}" for k,v in raw.items()))
+    return None if why else (b["generation"],inp)
+
+def fingerprint_of(sender,recipient,a,b):
+    norm={"sender":{"host":host_of(sender),**a},"recipient":{"host":host_of(recipient),**b}}
+    return hashlib.sha256(json.dumps(norm,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def proof_row_ok(s,sender,recipient,r):
+    """Whether a proof row has the exact shape `wake-proof` writes for this direction."""
+    return (isinstance(r,dict) and r.get("v")==1 and r.get("session_id")==s["session_id"]
+            and r.get("recipient_role")==recipient and r.get("sender_role")==sender
+            and r.get("direction")=={"from_host":host_of(sender),"to_host":host_of(recipient)}
+            and wake_route(sender,recipient) in NATIVE_PROOF_OUTCOME
+            and r.get("evidence")=="attested" and r.get("attest")==sorted(ATTEST)
+            and isinstance(r.get("proved_msg_id"),str) and r["proved_msg_id"].startswith(sender+":")
+            and isinstance(r.get("settings_fingerprint"),str)
+            and type(r.get("sender_generation")) is int and type(r.get("recipient_generation")) is int)
+
+def proof_state(mb,s,sender,recipient):
+    """`valid`, `invalid` or `none` for the direction sender -> recipient (N-11),
+    computed now: the newest row for the direction well formed, both bindings
+    at its generations, both inputs current, the fingerprint unchanged."""
+    p=proofs_path(mb,s,recipient)
+    try: recs=[r for r in (journal_records(p) if p.exists() else []) if isinstance(r,dict) and r.get("sender_role")==sender]
+    except (OSError,ValueError): return "invalid"
+    if not recs: return "none"
+    rec=recs[-1]
+    if not proof_row_ok(s,sender,recipient,rec): return "invalid"
+    a,b=inputs_snapshot(mb,s,sender),inputs_snapshot(mb,s,recipient)
+    if a is None or b is None or [a[0],b[0]]!=[rec["sender_generation"],rec["recipient_generation"]] \
+            or fingerprint_of(sender,recipient,a[1],b[1])!=rec["settings_fingerprint"]: return "invalid"
+    return "valid"
+
+def senders_into(s,role): return [r for r in participants(s) if r!=role]
+
+def waiter_off_problem(mb,s,role):
+    """Why `off` cannot take effect for `role` now (N-10), or None."""
+    if WAITER_OFF not in (s.get("requires") or []): return "session-not-started-with-allow-waiter-off"
+    for snd in senders_into(s,role):
+        st=proof_state(mb,s,snd,role)
+        if st!="valid": return f"proof-{st}:{snd}->{role}"
+    return None
+
+def effective_waiter(mb,s,role):
+    rec=read_obj(waiters_path(mb,s,role))
+    if rec is None or rec.get("policy")!="off" or rec.get("session_id")!=s["session_id"]: return "keep",None
+    why=waiter_off_problem(mb,s,role)
+    return ("keep",why) if why else ("off",None)
+
+def write_waiter(mb,s,role,policy,reason=None):
+    p=waiters_path(mb,s,role); p.parent.mkdir(parents=True,exist_ok=True)
+    old=read_obj(p); gen=(old.get("generation") if old and type(old.get("generation")) is int else 0)+1
+    rec={"v":1,"session_id":s["session_id"],"role":role,"policy":policy,"generation":gen,"at":now()}
+    if reason: rec["reason"]=reason
+    atomic(p,rec)
+
+def native_inputs(mb,s,role,text,waiter=None):
+    """After a join or rebind of a native-wake session: record the role's fresh
+    attested inputs, or retire them when none were given (nothing is inferred
+    from an old record); then settle its waiter policy. An `off` that no longer
+    holds is reset to `keep`, so only a fresh explicit `--waiter off` restores it."""
+    if not native(s) or host_of(role) not in INPUT_RULES: return
+    p=inputs_path(mb,s,role)
+    with mb.role_locked(s,role):
+        if text:
+            inp,why=parse_inputs(role,text); b=own_binding(mb,s,role)
+            if why or b is None:
+                print(f"WAKE_INPUTS_REFUSED role={role} reason={why or 'no-own-binding'}",file=sys.stderr)
+                if p.exists(): p.unlink()
+            else:
+                p.parent.mkdir(parents=True,exist_ok=True)
+                atomic(p,{"v":1,"session_id":s["session_id"],"role":role,"host":host_of(role),"generation":b["generation"],
+                          "identity":routing_identity(host_of(role),b),"inputs":inp,"evidence":"attested","at":now()})
+        elif p.exists(): p.unlink()
+        stored=read_obj(waiters_path(mb,s,role))
+        if waiter=="off":
+            why=waiter_off_problem(mb,s,role)
+            if why:
+                print(f"WAITER_OFF_REFUSED role={role} reason={why}; policy keep",file=sys.stderr); write_waiter(mb,s,role,"keep",why)
+            else: write_waiter(mb,s,role,"off")
+        elif waiter=="keep": write_waiter(mb,s,role,"keep")
+        elif isinstance(stored,dict) and stored.get("policy")=="off":
+            why=waiter_off_problem(mb,s,role)
+            if why:
+                write_waiter(mb,s,role,"keep",why)
+                print(f"WAITER_KEEP role={role} reason={why}; re-arm your waiter",file=sys.stderr)
+
+def wake_proof(a):
+    """The recipient records that a hint started a new turn with no waiter running (N-11)."""
+    mb=MB(root(a.repo)); s=require(mb,a.role,allow_paused=True)
+    def refuse(why): raise SystemExit(f"WAKE_PROOF_REFUSED role={a.role} reason={why}")
+    if not native(s): refuse("not-a-native-wake-session")
+    if set(x.strip() for x in (a.attest or "").split(","))!=ATTEST: refuse("attest-needs:"+",".join(sorted(ATTEST)))
+    m=MSG_ID_RE.fullmatch(a.msg_id or "")
+    if not m: refuse("bad-msg-id")
+    sender,_,seq=a.msg_id.rpartition(":")
+    if sender not in participants(s) or sender==a.role: refuse("bad-sender")
+    want=NATIVE_PROOF_OUTCOME.get(wake_route(sender,a.role))
+    if want is None: refuse(f"route-not-native:{wake_route(sender,a.role)}")
+    jp=mb.journal(s,sender)
+    try: msg=next((r for r in (journal_records(jp) if jp.exists() else []) if str(r.get("seq"))==seq),None)
+    except (OSError,ValueError): msg=None
+    if msg is None or not addressed_to(s,msg,a.role): refuse("message-not-addressed-to-role")
+    with mb.role_locked(s,a.role):
+        # One snapshot under the recipient's lock: its binding, both inputs and
+        # the cited fact are read together, so a rebind cannot mix generations.
+        if own_binding(mb,s,a.role) is None: refuse("no-own-binding")
+        snd,rcp=inputs_snapshot(mb,s,sender),inputs_snapshot(mb,s,a.role)
+        if snd is None or rcp is None: refuse("inputs-not-current")
+        wp=wakes_path(mb,s,sender)
+        try: facts=[f for f in (journal_records(wp) if wp.exists() else []) if isinstance(f,dict) and f.get("msg_id")==a.msg_id
+                    and f.get("to")==a.role and f.get("trigger","append")=="append"]
+        except (OSError,ValueError): facts=[]
+        f=facts[-1] if facts else {}
+        if f.get("outcome")!=want or f.get("via")!=wake_route(sender,a.role) or f.get("binding_generation")!=rcp[0] \
+                or f.get("sender_generation")!=snd[0]: refuse("no-matching-wake")
+        ins={sender:snd[1],a.role:rcp[1]}
+        rec={"v":1,"session_id":s["session_id"],"recipient_role":a.role,"sender_role":sender,
+             "direction":{"from_host":host_of(sender),"to_host":host_of(a.role)},"proved_msg_id":a.msg_id,
+             "host_versions":{r:ins[r]["host_version"] for r in ins},"attach":{r:ins[r]["attach"] for r in ins if "attach" in ins[r]},
+             "settings_fingerprint":fingerprint_of(sender,a.role,snd[1],rcp[1]),"sender_generation":snd[0],"recipient_generation":rcp[0],
+             "evidence":"attested","attest":sorted(ATTEST),"proved_at":now()}
+        p=proofs_path(mb,s,a.role); p.parent.mkdir(parents=True,exist_ok=True); append_fact(p,rec)
+    print(f"PROVED {sender}->{a.role} msg={a.msg_id} evidence=attested"); return 0
+
+def notifier_live(repo,role,sid,thread):
+    st=read_obj(Path(repo)/PAIR_DIR/"notifier"/f"{role}.json")  # optional adapter state: damage reads as not live
+    return st is not None and notifier_proc_live(st,sid,thread)
+
+def notifier_proc_live(st,sid,thread):
+    """Whether a notifier state record names a running notifier for this session
+    and thread: its pid and its start time both match."""
+    pid=pid_of(st.get("pid"))
+    return bool(pid and st.get("session_id")==sid and st.get("thread")==thread and st.get("pid_started") is not None
+                and process_exists(pid) is True and process_start_time(pid)==st.get("pid_started"))
+
+def wake_lines(mb,s,repo):
+    """N-12: one WAKE line per ordered pair and one WAITER line per participant,
+    native-wake sessions only."""
+    if not native(s): return []
+    out=[]; ps=participants(s)
+    for snd in ps:
+        wp=wakes_path(mb,s,snd)
+        try: facts=journal_records(wp) if wp.exists() else []
+        except (OSError,ValueError): facts=[]
+        facts=[f for f in facts if isinstance(f,dict)]
+        for r in ps:
+            if r==snd: continue
+            b=read_binding(binding_path(mb,s,r)); why=binding_problem(s,r,b)
+            state=f"bound gen={b['generation']}" if why is None else ("missing" if why=="no-binding" else why)
+            last=next((f.get("outcome") for f in reversed(facts) if f.get("to")==r),None) or "-"
+            out.append(f"WAKE {snd}->{r} via={wake_route(snd,r)} binding={state} last={last} proof={proof_state(mb,s,snd,r)}")
+    for r in ps:
+        pol,why=effective_waiter(mb,s,r)
+        line=f"WAITER {r} policy={pol}"
+        if host_of(r)=="codex":
+            b=read_binding(binding_path(mb,s,r))
+            th=b.get("thread_id") if binding_problem(s,r,b) is None else None
+            if not (th and notifier_live(repo,r,s["session_id"],th)): line+=" fallback not running (notifier check only)"
+        out.append(line)
+    return out
+
+def wake_route(sender,recipient):
+    """The mechanism N-5 selects for a (sender, recipient) pair, by host."""
+    sh,rh=host_of(sender),host_of(recipient)
+    if "localpilot" in (sh,rh): return "localpilot"
+    if rh=="codex": return "codex-queue"
+    if sh=="claude" and rh=="claude": return "claude-sendmessage"
+    return "mailbox"
+
+class WakeLate(Exception):
+    """The cut point passed, or a cut arrived, before the process could run."""
+
+class WakeRun:
+    """One bounded `codex queue` process tree, shared by its worker thread and
+    the dispatcher. `cancel` is set without any lock, so a cut never waits on a
+    slow launch. The process is started, ended and its job handle (Windows)
+    closed or its process group (POSIX) reaped only under `lock`, after
+    `done` is set, so a cut can never reach a closed handle or a recycled
+    group id."""
+    def __init__(self):
+        self.lock=threading.Lock(); self.cancel=threading.Event(); self.proc=None; self.job=None
+        # POSIX: set (never cleared) just before the last cancel check that
+        # precedes the creation call, and set once that call has returned and a
+        # cancelled start was ended; see cut_wake.
+        self.launch_begun=threading.Event(); self.launch_done=threading.Event()
+        self.started=False; self.done=False
+
+def wake_can_bound(osmod=os):
+    """Whether this host can bound a wake's process tree: always on Windows
+    (job objects); on POSIX only with waitid and WNOWAIT, detected by
+    feature, never by version (macOS Python before 3.13 has no waitid)."""
+    return osmod.name=="nt" or all(hasattr(osmod,n) for n in ("waitid","WNOWAIT","P_PID","WEXITED","killpg"))
+
+PROC_THREAD_ATTRIBUTE_HANDLE_LIST=0x00020002
+PROC_THREAD_ATTRIBUTE_JOB_LIST=0x0002000D
+EXTENDED_STARTUPINFO_PRESENT=0x00080000
+STARTF_USESTDHANDLES=0x00000100
+
+@functools.lru_cache(maxsize=None)
+def wake_win():
+    """The Win32 calls and structures a wake's start needs (Windows only), on a
+    private kernel32 instance: `(k32, STARTUPINFOEXW, PROCESS_INFORMATION,
+    SECURITY_ATTRIBUTES)`."""
+    import ctypes
+    from ctypes import wintypes as wt
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_=[("cb",wt.DWORD),("lpReserved",wt.LPWSTR),("lpDesktop",wt.LPWSTR),("lpTitle",wt.LPWSTR),
+                  ("dwX",wt.DWORD),("dwY",wt.DWORD),("dwXSize",wt.DWORD),("dwYSize",wt.DWORD),
+                  ("dwXCountChars",wt.DWORD),("dwYCountChars",wt.DWORD),("dwFillAttribute",wt.DWORD),
+                  ("dwFlags",wt.DWORD),("wShowWindow",wt.WORD),("cbReserved2",wt.WORD),("lpReserved2",ctypes.c_void_p),
+                  ("hStdInput",wt.HANDLE),("hStdOutput",wt.HANDLE),("hStdError",wt.HANDLE)]
+    class STARTUPINFOEXW(ctypes.Structure):
+        _fields_=[("StartupInfo",STARTUPINFOW),("lpAttributeList",ctypes.c_void_p)]
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_=[("hProcess",wt.HANDLE),("hThread",wt.HANDLE),("dwProcessId",wt.DWORD),("dwThreadId",wt.DWORD)]
+    class SECURITY_ATTRIBUTES(ctypes.Structure):
+        _fields_=[("nLength",wt.DWORD),("lpSecurityDescriptor",ctypes.c_void_p),("bInheritHandle",wt.BOOL)]
+    k32=ctypes.WinDLL("kernel32",use_last_error=True)
+    size=ctypes.POINTER(ctypes.c_size_t)
+    for name,restype,argtypes in (
+            ("InitializeProcThreadAttributeList",wt.BOOL,(ctypes.c_void_p,wt.DWORD,wt.DWORD,size)),
+            ("UpdateProcThreadAttribute",wt.BOOL,(ctypes.c_void_p,wt.DWORD,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_void_p)),
+            ("DeleteProcThreadAttributeList",None,(ctypes.c_void_p,)),
+            ("CreateProcessW",wt.BOOL,(wt.LPCWSTR,wt.LPWSTR,ctypes.c_void_p,ctypes.c_void_p,wt.BOOL,wt.DWORD,
+                                      ctypes.c_void_p,wt.LPCWSTR,ctypes.c_void_p,ctypes.POINTER(PROCESS_INFORMATION))),
+            ("CreateFileW",wt.HANDLE,(wt.LPCWSTR,wt.DWORD,wt.DWORD,ctypes.c_void_p,wt.DWORD,wt.DWORD,wt.HANDLE)),
+            ("WaitForSingleObject",wt.DWORD,(wt.HANDLE,wt.DWORD)),
+            ("GetExitCodeProcess",wt.BOOL,(wt.HANDLE,ctypes.POINTER(wt.DWORD))),
+            ("ResumeThread",wt.DWORD,(wt.HANDLE,)),
+            ("CloseHandle",wt.BOOL,(wt.HANDLE,))):
+        function=getattr(k32,name); function.restype,function.argtypes=restype,argtypes
+    return k32,STARTUPINFOEXW,PROCESS_INFORMATION,SECURITY_ATTRIBUTES
+
+class WinProc:
+    """A process started by spawn_in_job: its own process and thread handles."""
+    def __init__(self,handle,thread,pid):
+        self.handle=handle; self.thread=thread; self.pid=pid; self.returncode=None
+    def resume(self):
+        previous=wake_win()[0].ResumeThread(self.thread)
+        if previous==RESUME_FAILED: raise win_failure("ResumeThread")
+        if previous!=1: raise ContainmentError(f"process {self.pid} was suspended {previous} times, not once")
+    def wait(self):
+        import ctypes
+        from ctypes import wintypes
+        k32=wake_win()[0]; k32.WaitForSingleObject(self.handle,0xFFFFFFFF)
+        code=wintypes.DWORD()
+        if not k32.GetExitCodeProcess(self.handle,ctypes.byref(code)): raise win_failure("GetExitCodeProcess")
+        self.returncode=code.value; return self.returncode
+    def close(self):
+        k32=wake_win()[0]
+        for h in (self.handle,self.thread):
+            if h: k32.CloseHandle(h)
+        self.handle=self.thread=None
+
+def spawn_in_job(job,argv):
+    """Create `argv` suspended and already inside `job`: one CreateProcessW
+    call with a job-list attribute, so there is no moment when the process
+    exists outside the job (and, the job being kill-on-close, no way for it to
+    outlive this process). Its standard handles are NUL, and no other handle
+    is inherited. Raises ContainmentError when Windows refuses any step."""
+    import ctypes
+    from ctypes import wintypes as wt
+    k32,STARTUPINFOEXW,PROCESS_INFORMATION,SECURITY_ATTRIBUTES=wake_win()
+    sa=SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES),None,True)
+    nul=k32.CreateFileW("NUL",0xC0000000,3,ctypes.byref(sa),3,0,None)  # read+write, shared, OPEN_EXISTING
+    if not nul or nul==ctypes.c_void_p(-1).value: raise win_failure("CreateFileW(NUL)")
+    try:
+        size=ctypes.c_size_t(0); k32.InitializeProcThreadAttributeList(None,2,0,ctypes.byref(size))
+        attrs=ctypes.create_string_buffer(size.value)
+        if not k32.InitializeProcThreadAttributeList(attrs,2,0,ctypes.byref(size)): raise win_failure("InitializeProcThreadAttributeList")
+        try:
+            jobs=(wt.HANDLE*1)(job); inherit=(wt.HANDLE*1)(nul)
+            for attr,value in ((PROC_THREAD_ATTRIBUTE_JOB_LIST,jobs),(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,inherit)):
+                if not k32.UpdateProcThreadAttribute(attrs,0,attr,ctypes.byref(value),ctypes.sizeof(value),None,None):
+                    raise win_failure("UpdateProcThreadAttribute")
+            si=STARTUPINFOEXW(); si.StartupInfo.cb=ctypes.sizeof(STARTUPINFOEXW); si.StartupInfo.dwFlags=STARTF_USESTDHANDLES
+            si.StartupInfo.hStdInput=si.StartupInfo.hStdOutput=si.StartupInfo.hStdError=nul
+            si.lpAttributeList=ctypes.cast(attrs,ctypes.c_void_p)
+            pi=PROCESS_INFORMATION(); cmd=ctypes.create_unicode_buffer(subprocess.list2cmdline(argv))
+            if not k32.CreateProcessW(None,cmd,None,None,True,CREATE_SUSPENDED|CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,
+                                      None,None,ctypes.byref(si),ctypes.byref(pi)):
+                raise win_failure("CreateProcessW")
+        finally: k32.DeleteProcThreadAttributeList(attrs)
+    finally: k32.CloseHandle(nul)
+    return WinProc(pi.hProcess,pi.hThread,pi.dwProcessId)
+
+def launch_wake(run,argv,cut_at):
+    """Start `argv` in a process tree of its own; the caller holds run.lock.
+    Windows: created suspended and already inside a kill-on-close job, then
+    resumed only if no cut arrived and the cut point has not passed meanwhile;
+    otherwise it is ended without having run (WakeLate). Should this process
+    end first, its job handle closes and the job ends the tree. POSIX: a new
+    session and process group; the process runs from creation, so the creation
+    call itself is bounded by the OS, not by the deadline: the dispatcher waits
+    for it to return and ends the group right after. A start that fails after
+    the process exists ends it before raising."""
+    if os.name!="nt":
+        run.launch_begun.set()
+        try:
+            if run.cancel.is_set() or time.monotonic()>=cut_at: raise WakeLate()
+            run.proc=subprocess.Popen(argv,start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL,close_fds=True)
+            run.started=True
+            if run.cancel.is_set(): kill_wake_tree(run)
+        finally: run.launch_done.set()
+        return
+    if run.cancel.is_set() or time.monotonic()>=cut_at: raise WakeLate()
+    run.job=new_job(kill_on_close=True)
+    try:
+        run.proc=spawn_in_job(run.job,argv)
+        if run.cancel.is_set() or time.monotonic()>=cut_at: raise WakeLate()
+        run.proc.resume(); run.started=True
+    except BaseException:
+        with contextlib.suppress(OSError): kernel32().TerminateJobObject(run.job,1)
+        if run.proc is not None: run.proc.close()
+        close_handles(run.job); run.job=None; run.done=True
+        raise
+
+def kill_wake_tree(run):
+    """End every process of the tree; the caller holds run.lock and run is not done."""
+    if os.name=="nt":
+        if run.job: kernel32().TerminateJobObject(run.job,1)
+        return
+    with contextlib.suppress(ProcessLookupError,PermissionError): os.killpg(run.proc.pid,signal.SIGKILL)
+
+def end_wake(run):
+    """After the leader exited: end what it left behind, then reap and close."""
+    with run.lock:
+        if run.done: return
+        kill_wake_tree(run)
+        if os.name!="nt": run.proc.wait()
+        else: run.proc.close()
+        close_handles(run.job); run.job=None; run.done=True
+
+def cut_wake(run,deadline):
+    """The dispatcher's cut: published at once, so nothing starts after it; a
+    running tree is ended if the lock comes free before the deadline. A launch
+    still holding the lock sees the cut itself when it finishes."""
+    run.cancel.set()
+    got=run.lock.acquire(timeout=max(0.0,deadline-time.monotonic()))
+    if not got and run.launch_begun.is_set():
+        # POSIX only: a creation call may be under way, outside any bound. Our
+        # cancel was set first, so a worker that had not begun will never
+        # launch; one that had begun is waited for (an OS-bounded call) and
+        # its group ended (spec N-6). A stalled recheck never extends this.
+        run.launch_done.wait(); got=run.lock.acquire()
+    if got:
+        try:
+            if run.started and not run.done: kill_wake_tree(run)
+        finally: run.lock.release()
+
+def wake_recheck(w):
+    """Re-read what the plan was made from, just before a process starts or a
+    NOTIFY_PEER line is printed (no lock held): the same active session, not parked or resumed since, and the
+    recipient's binding unchanged. A wake already started is not recalled."""
+    try:
+        cur=w["mb"].active()
+    except (SystemExit,OSError,ValueError): return "skipped:stale"
+    s=w["s"]
+    if not cur or cur.get("session_id")!=s["session_id"] or cur.get("status")!="active" or resume_count(cur)!=resume_count(s):
+        return "skipped:stale"
+    rec=read_binding(binding_path(w["mb"],cur,w["to"]))
+    why=binding_problem(cur,w["to"],rec)
+    if why: return "skipped:"+why
+    if rec["generation"]!=w["binding_generation"] or routing_identity(rec["host"],rec)!=w["ident"]: return "skipped:retired"
+    return None
+
+@functools.lru_cache(maxsize=None)
+def codex_cli():
+    """The shared Codex CLI boundary, loaded from this script's own directory
+    by path, so no other module of that name on sys.path can stand in for it."""
+    import importlib.util
+    spec=importlib.util.spec_from_file_location("codex_cli",Path(__file__).resolve().parent/"codex_cli.py")
+    mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
+
+def wake_worker(w,cut_at):
+    try: _wake_worker(w,cut_at)
+    except BaseException:
+        if w["outcome"] is None: w["outcome"]="failed"
+        run=w.get("run")
+        if run is not None and run.proc is not None:
+            with contextlib.suppress(Exception): end_wake(run)
+
+def _wake_worker(w,cut_at):
+    cli=codex_cli()
+    # A tree that cannot be bounded is never started: without a way to see the
+    # leader exit while its group id stays reserved, the cut could hit a
+    # recycled group, so the mailbox wake carries the mail instead.
+    if not wake_can_bound(): w["outcome"]="failed"; return
+    exe=cli.find_on_path("codex",exclude=(str(w["mb"].base.parent),))
+    if not exe: w["outcome"]="failed"; return
+    argv=cli.queue_cmd(exe,w["thread"],w["hint"]); run=w["run"]
+    with run.lock:
+        if run.cancel.is_set() or time.monotonic()>=cut_at: w["outcome"]="timeout"; return
+        # The last feasible point: after the PATH search, just before the start.
+        why=wake_recheck(w)
+        if why: w["outcome"]=why; return
+        try: launch_wake(run,argv,cut_at)
+        except WakeLate: w["outcome"]="timeout"; return
+        except (OSError,ValueError,ContainmentError): w["outcome"]="failed"; return
+        if run.cancel.is_set(): kill_wake_tree(run)  # a cut that landed during the start
+    try:
+        if os.name=="nt": run.proc.wait()
+        else: os.waitid(os.P_PID,run.proc.pid,os.WEXITED|os.WNOWAIT)
+    finally: end_wake(run)
+    w["outcome"]="uncertain" if run.cancel.is_set() else ("submitted" if run.proc.returncode==0 else "refused")
+
+def wake_fact(w,outcome):
+    return {"msg_id":w["msg_id"],"to":w["to"],"via":w["via"] if outcome in ("submitted","refused","failed","timeout","uncertain","instructed") else "none",
+            "trigger":w["trigger"],"binding_generation":w["binding_generation"],"sender_generation":w["sender_generation"],
+            "at":now(),"outcome":outcome}
+
+def native_plan(todo,resyncs):
+    """One planned wake per (message, recipient) of every native-wake session
+    in `todo`, plus the resyncs owed by binding transitions (N-5, N-5a)."""
+    plans=[]
+    def plan(mb,s,sender,r,mid,hint,trigger,sgen):
+        try: _plan(mb,s,sender,r,mid,hint,trigger,sgen)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError): pass  # this recipient only
+    def _plan(mb,s,sender,r,mid,hint,trigger,sgen):
+        via=wake_route(sender,r)
+        w={"mb":mb,"s":s,"sender":sender,"to":r,"msg_id":mid,"hint":hint,"trigger":trigger,"via":via,
+           "binding_generation":None,"sender_generation":sgen,"thread":None,"outcome":None}
+        if via=="localpilot": w["outcome"]="skipped:localpilot"
+        elif via=="mailbox": w["outcome"]="skipped:mailbox"
+        else:
+            rec=read_binding(binding_path(mb,s,r)); why=binding_problem(s,r,rec)
+            if why: w["outcome"]="skipped:"+why
+            else: w["binding_generation"]=rec["generation"]; w["ident"]=routing_identity(host_of(r),rec); w["thread"]=rec.get("thread_id")
+        plans.append(w)
+    appended=set()
+    for mb,s,m in todo:
+        if not native(s): continue
+        sender=m["role"]; mid=m.get("msg_id") or f"{sender}:{m['seq']}"
+        try: sgen=own_generation(mb,s,sender)
+        except OSError: sgen=None
+        for r in participants(s):
+            if r==sender or not addressed_to(s,m,r): continue
+            appended.add((s["session_id"],sender,r))
+            if not MSG_ID_RE.fullmatch(mid): continue
+            plan(mb,s,sender,r,mid,f"pair: new mail {mid} - run peek","append",sgen)
+    for mb,s,sender,gen in resyncs:
+        try:
+            jp=mb.journal(s,sender); recs=journal_records(jp) if jp.exists() else []
+            wp=wakes_path(mb,s,sender); done={(f.get("to"),f.get("sender_generation")) for f in (journal_records(wp) if wp.exists() else []) if f.get("trigger")=="resync"}
+        except (OSError,ValueError): continue
+        if not recs: continue
+        last=recs[-1]; mid=last.get("msg_id") or f"{sender}:{last.get('seq')}"
+        if not MSG_ID_RE.fullmatch(mid): continue
+        for r in participants(s):
+            if r==sender or (s["session_id"],sender,r) in appended or (r,gen) in done: continue
+            plan(mb,s,sender,r,mid,f"pair: resync {mid} gen={gen} - run peek","resync",gen)
+    return plans
+
+def native_start(plans,deadline):
+    cut_at=deadline-WAKE_RESERVE
+    for w in plans:
+        if w["outcome"] is not None or w["via"]!="codex-queue": continue
+        w["run"]=WakeRun()
+        try:
+            th=threading.Thread(target=wake_worker,args=(w,cut_at),daemon=True); th.start(); w["th"]=th
+        except RuntimeError: w["outcome"]="failed"
+
+def emit_line(line):
+    """Print `line` on stdout; False when it could not be written. The append
+    is already durable, so a closed or broken stdout must not fail the
+    command: stdout is then pointed at the null device, so the interpreter's
+    final flush cannot fail it either (N-8)."""
+    try:
+        print(line,flush=True); return True
+    except (OSError,ValueError):
+        try:
+            null=os.open(os.devnull,os.O_WRONLY); os.dup2(null,sys.stdout.fileno()); os.close(null)
+        except (OSError,ValueError,AttributeError): pass
+        return False
+
+def native_finish(plans,deadline):
+    """Wait for the wake workers, cut what is still running at the deadline
+    minus the reserve, then record every planned wake in its sender's facts."""
+    live=[w for w in plans if w.get("th")]
+    cut_at=deadline-WAKE_RESERVE
+    for w in live: w["th"].join(max(0.0,cut_at-time.monotonic()))
+    late=[w for w in live if w["th"].is_alive()]
+    for w in late: w["run"].cancel.set()  # every run learns of the cut before any lock wait
+    for w in late: cut_wake(w["run"],deadline)
+    for w in live: w["th"].join(max(0.0,deadline-time.monotonic()))
+    # A Claude recipient is woken by the sending model, told once here, after
+    # the append committed and with no lock held (N-5); the plan is re-read
+    # first, so a binding retired meanwhile is never named.
+    for w in plans:
+        if w["via"]!="claude-sendmessage" or w["outcome"] is not None: continue
+        w["outcome"]=wake_recheck(w)
+        if w["outcome"] is None:
+            w["outcome"]="instructed" if emit_line(f'NOTIFY_PEER target={w["ident"]["session_name"]} text="{w["hint"]}"') else "failed"
+    by_sender={}
+    for w in plans:
+        outcome=w["outcome"] if not (w.get("th") and w["th"].is_alive()) else "uncertain"
+        by_sender.setdefault((id(w["mb"]),w["s"]["session_id"],w["sender"]),(w["mb"],w["s"],w["sender"],[]))[3].append(wake_fact(w,outcome or "failed"))
+    for mb,s,sender,facts in by_sender.values():
+        try:
+            with mb.role_locked(s,sender,closed_ok=True):
+                for f in facts: append_fact(wakes_path(mb,s,sender),f)
         except (OSError,ValueError,SystemExit): continue
 
 def endpoint_lines(mb,s):
@@ -2528,6 +3370,8 @@ def status(a):
     if len(participants(s))>2:
         print(authority_line(s["owner"],authority(s)))
         for r,pz in sorted(pauses(s).items()): print(pause_line(s,r,pz))
+        if override_applies(s):
+            o=s["pause_override"]; print(f"PAUSE_OVERRIDE owner={o.get('role')} actor={o.get('actor')} at={o.get('at')} reason={o.get('reason')}")
     mm=build_mismatch(builds(mb,s))
     if mm: print(mm)
     for r in participants(s):
@@ -2538,6 +3382,7 @@ def status(a):
         jp=mb.journal(s,r)
         for n in (journal_invalid(jp) if jp.exists() else []): print(f"JOURNAL_INVALID {r} line={n}")
     for line in endpoint_lines(mb,s): print(line)
+    for line in wake_lines(mb,s,mb.repo): print(line)
     caps=",".join(f"{r}:{'+'.join(v)}" for r,v in sorted((s.get("caps") or {}).items())) or "-"
     if schema(s)==1:
         un=" ".join(f"{r}=#{x[0]}..#{x[1]}" for r in participants(s) for x in [unacked_range(mb,s,r)] if x)
@@ -2565,8 +3410,12 @@ def guard(a):
     it always has. With one it also covers a declared companion, so the sibling
     write is governed by a mechanism rather than by a promise. Every denial is
     exit 4; the stderr line says which of the three reasons applied."""
-    repo=root(a.repo); mb=MB(repo); s=require(mb,a.role,allow_paused=True)
-    if s.get("status")!="active" or s.get("owner")!=a.role or s.get("handoff"):
+    repo=root(a.repo)
+    mb=MB(repo)
+    ack_first(mb,a)
+    s=require(mb,a.role,allow_paused=True)
+    # A paused session admits the owner only under the user's override (T-7).
+    if (s.get("status")!="active" and not override_applies(s)) or s.get("owner")!=a.role or s.get("handoff"):
         print(f"WRITE_DENIED status={s.get('status')} owner={s.get('owner')} handoff={'yes' if s.get('handoff') else 'no'}",file=sys.stderr); return 4
     if snapshot_on(s) and s.get("review"): print(review_pending_line(s),file=sys.stderr)
     if not a.path: return 0
@@ -2628,6 +3477,7 @@ def handoff_offer(a):
     with Lock(mb.lock):
         s=require(mb,a.role)
         if s["owner"]!=a.role: raise SystemExit("only owner may offer handoff")
+        if standby_on(s): raise SystemExit(STANDBY_REFUSED)
         others=[r for r in participants(s) if r!=a.role]
         to=getattr(a,"to",None)
         if to is None:
@@ -2944,6 +3794,7 @@ def takeover_authorize(a):
     mb=MB(root(a.repo))
     with Lock(mb.lock):
         s=require(mb,a.role); au=authority(s)
+        if standby_on(s): raise SystemExit(STANDBY_REFUSED)
         if schema(s)!=2: raise SystemExit("takeover needs a three-party session with an independent reviewer")
         if not healthy(mb,s,a.role): raise SystemExit("only a healthy duty holder may authorize")
         if a.to not in participants(s) or a.to==a.role or not healthy(mb,s,a.to): raise SystemExit("successor must be another healthy participant")
@@ -2964,6 +3815,7 @@ def takeover(a):
     mb=MB(root(a.repo))
     with Lock(mb.lock):
         s=require(mb,a.role,allow_paused=True); au=authority(s)
+        if standby_on(s): raise SystemExit(STANDBY_REFUSED)
         auth=next((x for x in s.get("takeover_authorizations") or [] if x["from"]==a.from_role and x["to"]==a.role and x["duty"]==a.duty),None)
         if not auth or (auth["session_id"],auth["unit_id"],auth["epoch"])!=(s["session_id"],s.get("unit_id"),s["ownership_epoch"]):
             raise SystemExit("no current authorization for this takeover")
@@ -3020,6 +3872,7 @@ def reviewer_transfer(a):
     mb=MB(root(a.repo))
     with Lock(mb.lock):
         s=require(mb,a.role); au=authority(s)
+        if standby_on(s): raise SystemExit(STANDBY_REFUSED)
         if schema(s)!=2 or s.get("handoff") or a.role not in au["required_reviewers"] or a.to not in au["advisers"]:
             raise SystemExit("reviewer transfer needs a required holder, adviser successor and no handoff")
         if not all(healthy(mb,s,r) for r in [a.role,a.to]): raise SystemExit("reviewer transfer needs healthy participants")
@@ -3031,6 +3884,272 @@ def reviewer_transfer(a):
         add_event(s,"reviewer-transfer",a.role,handoff={"from":a.role,"to":a.to,"duty":"reviewer","epoch":s["ownership_epoch"]})
         s["updated_at"]=now(); mb.save(s)
     print(f"REVIEWER_TRANSFERRED from={a.role} to={a.to} epoch={s['ownership_epoch']}"); return 0
+
+# --- standby seat ---------------------------------------------------------------
+#
+# A session started with --standby has one reviewer seat and a pool of two or
+# three participants who can hold it, in participant order. A standby receives
+# no mail, so it needs no waiter and spends no quota until it holds the seat.
+# The seat moves only by quota: a pause recorded for the holder moves it to the
+# first healthy standby, and a standby whose pause clears while the holder is
+# paused takes it. `start` fixed that standing authorization among the pool,
+# so no single-use row is consumed (spec T-6).
+
+STANDBY="standby-seat"
+STANDBY_PROTOCOL="1.6"
+POOL="standby-pool"
+HOST_AGY="host-agy"
+POOL_PROTOCOL="1.7"
+QUOTA_LIMIT=99
+STANDBY_REFUSED="ownership and the reviewer seat move only by quota in a standby-seat session; the owner keeps the unit"
+
+def standby_on(s): return STANDBY in (s.get("requires") or [])
+
+def session_protocol(s):
+    """The version a session and each writer's first record carry (V-2)."""
+    if CHANGE in (s.get("requires") or []): return CHANGE_PROTOCOL
+    if set(s.get("requires") or [])&{POOL,HOST_AGY}: return POOL_PROTOCOL
+    return STANDBY_PROTOCOL if standby_on(s) else NATIVE_PROTOCOL if native(s) else PROTOCOL
+
+def seat_pool(s):
+    """The seat holder and the standbys; nobody outside a standby-seat session."""
+    if not standby_on(s): return []
+    au=authority(s); return au["required_reviewers"]+au["standby"]
+
+def seat_gate(s,m,role):
+    """How mail visible to `role` is treated: `deliver`; `skip`, addressed
+    before the role's current stint in the seat and never delivered; or
+    `hold`, while the role is on standby. A message's `epoch` is the one its
+    post was addressed under, so neither a late append nor a crash before
+    `latest` was written lets older mail through."""
+    if role not in seat_pool(s): return "deliver"
+    if int(m.get("epoch") or 0)<int((s.get("seat_since") or {}).get(role) or 0): return "skip"
+    return "hold" if role in authority(s)["standby"] else "deliver"
+
+def seat_reset(mb,s):
+    """What every seat transition does: a new epoch, review standing and waits
+    reset, and the owner's override lapses."""
+    s["ownership_epoch"]=int(s["ownership_epoch"])+1
+    s["verdict_floor"]={r:journal_head(mb,s,r) for r in participants(s)}
+    s["waiting"]=None; s.pop("review",None); s.pop("pause_override",None)
+
+def seat_move(mb,s,to,why,by):
+    au=authority(s); frm=au["required_reviewers"][0]; pool=set(seat_pool(s))
+    s["authority"]={**(s.get("authority") or {}),"required_reviewers":[to],"standby":[r for r in participants(s) if r in pool and r!=to]}
+    seat_reset(mb,s)
+    s["seat_since"]={**(s.get("seat_since") or {}),to:s["ownership_epoch"]}
+    add_event(s,"seat-moved",by,handoff={"from":frm,"to":to,"epoch":s["ownership_epoch"]})
+    return f"SEAT_MOVED from={frm} to={to} reason={why} epoch={s['ownership_epoch']}"
+
+def seat_after_pause(mb,s,role,first):
+    """After a pause is recorded for `role`, under the state lock: the holder's
+    pause moves the seat to the first healthy standby. Returns the line to
+    print and the notices to post once the lock is released."""
+    if role not in seat_pool(s): return None,[]
+    au=authority(s); owner=au["owner"]; sbs=au["standby"]; pz=pauses(s)[role]
+    if role!=au["required_reviewers"][0]: return None,[]
+    to=next((x for x in sbs if healthy(mb,s,x)),None)
+    if to:
+        line=seat_move(mb,s,to,"quota" if pz.get("reason")=="quota" else "rate_limited",role)
+        return line,[(role,f"{line} resume_at={pz.get('resume_at') or '-'}\n{to} holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",f"{owner},{to}")]
+    if not first: return None,[]
+    line=f"SEAT_HOLDER_OUT role={role} standby={','.join(sbs)} resume_at={pz.get('resume_at') or '-'}"
+    why="The standby cannot take the seat either" if len(sbs)==1 else "No standby can take the seat either"
+    return line,[(role,f"{line}\n{why}; the session waits for whichever account is back first.",owner)]
+
+def seat_after_recovery(mb,s,role):
+    """After the holder's own pause clears, under the state lock, in the same
+    rewrite: no agreement from before the outage may close the unit. Returns
+    what `seat_after_pause` returns."""
+    if role not in seat_pool(s) or role!=authority(s)["required_reviewers"][0]: return None,[]
+    seat_reset(mb,s); add_event(s,"seat-returned",role,handoff={"to":role,"epoch":s["ownership_epoch"]})
+    line=f"SEAT_HOLDER_BACK role={role} epoch={s['ownership_epoch']}"
+    return line,[(role,f"{line}\nReview standing was reset: send a new REVIEW_REQUEST.",authority(s)["owner"])]
+
+def seat_claim(mb,s,role):
+    """A healthy standby takes the seat from a paused holder, under the state
+    lock. Run on the standby's join and on its quota reading below the limit,
+    so a standby that was never paused, or joined late, is not left out."""
+    if role not in seat_pool(s): return None,[]
+    au=authority(s); holder=au["required_reviewers"][0]
+    if role==holder or holder not in pauses(s) or not healthy(mb,s,role): return None,[]
+    if any(healthy(mb,s,x) for x in au["standby"][:au["standby"].index(role)]): return None,[]
+    line=seat_move(mb,s,role,"available",role)
+    return line,[(role,f"{line}\n{role} holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",au["owner"])]
+
+def post_notices(mb,s,notes):
+    """Post a seat transition's notices after its state lock, each pinned to the
+    epoch that transition left in `s`."""
+    for by,text,to in notes:
+        if mb.post(by,"NOTE",text,to=to,internal=True,expect_sid=s["session_id"],seat_epoch=s["ownership_epoch"]) is None:
+            print(f"SEAT_NOTICE_SUPERSEDED epoch={s['ownership_epoch']}: a later seat change posts its own notice",file=sys.stderr)
+
+def apply_quota(mb,role,used,allowed,resume=None,expect_session=None,expect_epoch=None):
+    """A provider's quota reading for `role`, applied under the state lock
+    (T-6). A reading at QUOTA_LIMIT or above, or the provider's denial,
+    records the role's pause. Only the provider's explicit allowance below the
+    limit clears that pause or claims the seat. Anything else changes nothing.
+    `used` may be None only with a denial. Returns `(s, line, seat, notes)`:
+    the session as this reading left it, its QUOTA line, any seat line, and the
+    seat notices to post once the lock is released."""
+    if used is None and allowed!="no": raise SystemExit("--used-percent is needed unless --usage-allowed no")
+    if used is not None and not 0<=used<=100: raise SystemExit("--used-percent must be between 0 and 100")
+    over=used is not None and used>=QUOTA_LIMIT
+    out=over or allowed=="no"; ok=allowed=="yes" and used is not None and not over
+    with Lock(mb.lock):
+        s=require(mb,role,allow_paused=True)
+        if expect_session and s["session_id"]!=expect_session:
+            raise SystemExit(f"QUOTA_DESTINATION_CHANGED expected={expect_session} active={s['session_id']}")
+        if role not in seat_pool(s): raise SystemExit("quota-observe needs a standby-seat session and a role that can hold its seat")
+        if expect_epoch is not None and s["ownership_epoch"]!=expect_epoch:
+            raise SystemExit(f"QUOTA_SEAT_CHANGED expected_epoch={expect_epoch} epoch={s['ownership_epoch']}")
+        paused=role in pauses(s); seat,notes,action=None,[],"none"
+        why="quota" if over else "usage-denied"
+        if out and not paused:
+            set_pause(s,role,{"role":role,"reason":why,"resume_at":resume,"at":now()})
+            seat,notes=seat_after_pause(mb,s,role,True); action="paused"
+        elif ok and paused:
+            clear_pause(s,role); seat,notes=seat_after_recovery(mb,s,role); action="resumed"
+        if action!="none":
+            settle_status(s); s["updated_at"]=now(); mb.save(s)
+            if action=="paused": mb.set_health(role,"rate_limited",why,resume,s=s)
+            else: mb.set_health(role,"ready",s=s)
+        if ok and not seat:
+            seat,notes=seat_claim(mb,s,role)
+            if seat: settle_status(s); s["updated_at"]=now(); mb.save(s)
+    shown="-" if used is None else f"{used:g}"
+    line=f"QUOTA role={role} used={shown} allowed={allowed} action={action}"+(f" resume_at={resume}" if action=="paused" and resume else "")
+    return s,line,seat,notes
+
+def quota_observe(a):
+    """The `quota-observe` command: apply_quota(), print its lines, post its
+    notices. The Codex notifier calls apply_quota() itself with fresh account
+    data."""
+    mb=MB(root(a.repo)); resume=fmt_ts(parse_ts(a.resume_at)) if a.resume_at else None
+    s,line,seat,notes=apply_quota(mb,a.role,a.used_percent,a.usage_allowed,resume,a.expect_session,a.expect_epoch)
+    print(line)
+    if seat: print(seat)
+    post_notices(mb,s,notes); return 0
+
+def blocking_pauses(s): return {r:p.get("at") for r,p in pauses(s).items() if pause_blocks(s,r)}
+
+def override_applies(s):
+    """Whether the user's override stands: recorded for exactly these pauses."""
+    o=s.get("pause_override")
+    return bool(o) and s.get("status")=="paused" and o.get("pauses")==blocking_pauses(s)
+
+def override_pause(a):
+    """The user's explicit word that the owner may keep working while every seat
+    account is paused (T-7). The session stays paused, so complete and
+    next-unit stay refused until a reviewer is back and agrees."""
+    mb=MB(root(a.repo))
+    with Lock(mb.lock):
+        s=require(mb,a.role,allow_paused=True)
+        if s["owner"]!=a.role: raise SystemExit("only the owner may record an override")
+        block=blocking_pauses(s)
+        if (not standby_on(s) or s.get("status")!="paused" or not block or any(r not in seat_pool(s) for r in block)
+                or any(r not in pauses(s) for r in seat_pool(s))):
+            raise SystemExit("override-pause needs a standby-seat session in which every seat account is paused")
+        s["pause_override"]={"role":a.role,"actor":a.actor,"reason":a.reason,"at":now(),"pauses":block}
+        add_event(s,"pause-override",a.role,a.actor); s["updated_at"]=now(); mb.save(s)
+    print(f"PAUSE_OVERRIDE owner={a.role} pauses={','.join(sorted(block))}: the owner may write; complete and next-unit stay refused until a reviewer is back and agrees")
+    return 0
+
+# --- changing the standbys ------------------------------------------------------
+#
+# The user's word, through the owner, adds a seat account to the pool or removes
+# a standby from it mid-session (T-8). The holder keeps the seat and nobody's
+# review standing changes. Once either runs, the session requires
+# `standby-change` for good: an older build assumes the participants fixed at
+# `start` and would leave a removed standby's journal out of the transcript.
+
+CHANGE="standby-change"
+CHANGE_PROTOCOL="1.8"
+
+def standby_change_session(mb,a):
+    """The active session, under the state lock, if `a.role` may change its
+    standbys: the owner of a strict session with no handoff pending and
+    mailbox wake only."""
+    s=require(mb,a.role,allow_paused=True)
+    if s["owner"]!=a.role: raise SystemExit(f"only the owner may change the standbys; {s['owner']} owns the unit")
+    if signoff_policy(s)!="strict": raise SystemExit("standbys need a strict session; this one uses --signoff legacy")
+    if s.get("handoff"): raise SystemExit("a handoff is pending; settle ownership before changing the standbys")
+    if native(s): raise SystemExit("standbys are refused in a native-wake session: a seat account is woken only by its own notifier, which reads its quota first")
+    _migrate_pauses(s)
+    return s
+
+def seat_requires(s):
+    """Set `requires` and `protocol` after a standby change: the seat features
+    the new declaration needs, and `standby-change`. A host or instance
+    feature stays once set, since a removed member's journal stays too."""
+    auth=s["authority"]; req=set(s.get("requires") or [])-{STANDBY,POOL}|{CHANGE}
+    if auth.get("standby"): req|={STANDBY}|({POOL} if pool_beyond_1_6(auth) else set())
+    if any(r not in PARTICIPANTS for r in participants(s)): req.add("participant-instances")
+    if any(host_of(r)=="agy" for r in participants(s)): req.add(HOST_AGY)
+    s["requires"]=sorted(req); s["protocol"]=session_protocol(s)
+
+def add_standby(a):
+    """T-8: `a.standby` joins the session as the last standby. A plain pair
+    becomes a standby-seat session whose reviewer holds the seat."""
+    mb=MB(root(a.repo)); new=a.standby
+    with Lock(mb.lock):
+        s=standby_change_session(mb,a); parts=participants(s)
+        if new in parts: raise SystemExit(f"{new} is already a participant")
+        if not standby_on(s) and len(parts)!=2:
+            raise SystemExit("add-standby turns only a two-participant session into a standby-seat session: the seat has one reviewer")
+        if len(parts)>=4: raise SystemExit("a standby-seat session has at most four participants: the owner, the seat holder and two standbys")
+        auth=declare_authority(parts+[new],s["owner"],None,",".join(authority(s)["standby"]+[new]))
+        # Before the record names it: a crash between leaves a health file no
+        # participant reads, never a returning member that looks joined.
+        mb.set_health(new,"not_joined",s=s)
+        if not mb.cursor(s,new).exists(): atomic(mb.cursor(s,new),v2_cursor({**s,"participants":parts+[new]},new,{}))
+        if not standby_on(s): s["takeover_authorizations"]=[]
+        s["participants"]=parts+[new]; s["authority"]=auth; s.pop("pause_override",None)
+        former=[r for r in s.get("former_participants") or [] if r!=new]
+        if former: s["former_participants"]=former
+        else: s.pop("former_participants",None)
+        seat_requires(s); holder=auth["required_reviewers"][0]
+        add_event(s,"standby-added",a.role,a.actor,{"standby":new,"seat":holder})
+        settle_status(s); s["updated_at"]=now(); mb.save(s)
+    print(f"STANDBY_ADDED role={new} seat={holder} standby={','.join(auth['standby'])}: {new} invokes the skill without a task in its own terminal")
+    return 0
+
+def passed_over_unread(mb,s,role):
+    """Whether mail the seat gate passes over still lies ahead of `role`'s cursor."""
+    if role not in seat_pool(s): return False
+    frm=v2_cursor(s,role,readj(mb.cursor(s,role),{}) or {})["from"]
+    return any(visible(m,role) and seat_gate(s,m,role)=="skip" for snd in participants(s) if snd!=role
+               for m in journal_after(mb,s,snd,int(frm[snd].get("peer_seq",0))))
+
+def remove_standby(a):
+    """T-8: the standby `a.standby` leaves the session; its journal stays. The
+    last standby's removal leaves a plain pair."""
+    mb=MB(root(a.repo)); gone=a.standby
+    with Lock(mb.lock):
+        s=standby_change_session(mb,a); au=authority(s)
+        if not standby_on(s): raise SystemExit("remove-standby needs a standby-seat session")
+        if gone in au["required_reviewers"]: raise SystemExit(f"{gone} holds the reviewer seat; only a standby can be removed")
+        if gone not in au["standby"]: raise SystemExit(f"{gone} is not a standby (standby: {','.join(au['standby'])})")
+        sb=[r for r in au["standby"] if r!=gone]
+        # Mail from the removed standby would never be delivered, and once the
+        # session is a plain pair the seat gate no longer passes over mail
+        # addressed before the holder's stint.
+        late=[r for r in participants(s) if r!=gone and (any(snd==gone for snd,_,_ in unread_for(mb,s,r))
+                                                         or (not sb and passed_over_unread(mb,s,r)))]
+        if late: raise SystemExit(f"REMOVE_UNREAD {','.join(late)}: read the waiting mail (watch or peek, and ack it under ack delivery), then remove {gone}")
+        s["participants"]=[r for r in participants(s) if r!=gone]
+        s["former_participants"]=[r for r in s.get("former_participants") or [] if r!=gone]+[gone]
+        s["authority"]={"required_reviewers":au["required_reviewers"],"advisers":[],**({"standby":sb} if sb else {})}
+        since={k:v for k,v in (s.get("seat_since") or {}).items() if k!=gone}
+        if sb and since: s["seat_since"]=since
+        else: s.pop("seat_since",None)
+        s["caps"]={k:v for k,v in (s.get("caps") or {}).items() if k!=gone}
+        s.pop("pause_override",None); clear_pause(s,gone)
+        seat_requires(s)
+        add_event(s,"standby-removed",a.role,a.actor,{"standby":gone,"seat":au["required_reviewers"][0]})
+        settle_status(s); s["updated_at"]=now(); mb.save(s)
+    print(f"STANDBY_REMOVED role={gone} seat={au['required_reviewers'][0]} standby={','.join(sb) or '-'}"+("" if sb else ": a plain pair again"))
+    return 0
 
 def verify_artifact(d,aid):
     """R-2: the manifest hashes to the id and every entry to its name and size;
@@ -3668,7 +4787,12 @@ def reviewer_standing(mb,s,r):
 
 SNAPSHOT="review-snapshot"
 
+SNAPSHOT_DEFAULT_HOSTS=("claude","codex","agy")
 def snapshot_on(s): return SNAPSHOT in (s.get("requires") or [])
+def snapshot_mark(m):
+    """The digest a REVIEW_REQUEST pinned, for its mail heading: the reviewer
+    names it in the verdict instead of hashing each file."""
+    return f" snapshot={m['review_snapshot']}" if m.get("review_snapshot") else ""
 
 def entry_value(root_dir,rel):
     """One path's snapshot value: a file's byte digest, a link's target digest,
@@ -3996,6 +5120,7 @@ def brief(a):
     mb=MB(root(a.repo)); s=mb.active()
     if not s or s.get("status")=="parked": print("NO_ACTIVE_SESSION",file=sys.stderr); return 1
     if a.role not in participants(s): raise SystemExit(f"role not in active session (participants: {', '.join(participants(s))})")
+    binding_notice(mb,s,a.role)
     print("\n".join(brief_lines(mb,s,a.role))); return 0
 
 def next_unit(a):
@@ -4027,8 +5152,12 @@ def next_unit(a):
         # unit open exactly as it was. Without --advisers the new unit keeps the
         # current advisers, re-checked against the current owner.
         adv=getattr(a,"advisers",None)
-        if adv is None: adv=",".join(authority(s)["advisers"])
-        auth=declare_authority(participants(s),s["owner"],adv)
+        if standby_on(s):
+            if adv is not None: raise SystemExit("--advisers is refused in a standby-seat session: the reviewer seat and the standby carry over")
+            auth=dict(s["authority"])
+        else:
+            if adv is None: adv=",".join(authority(s)["advisers"])
+            auth=declare_authority(participants(s),s["owner"],adv)
         peer_agreed(mb,s,a.role)
         done=s.get("units") or []
         done.append({"work_unit":s["work_unit"],"unit_id":s.get("unit_id"),
@@ -4641,8 +5770,7 @@ def cmd_post(a):
     # Validated before the ack, so a post refused for its body cannot leave an
     # acknowledgement behind that no reply ever accompanied.
     if not b.strip(): raise SystemExit("refusing to post an empty message; a body that failed to render is worse than no post, because the peer treats it as a real turn")
-    if a.ack_through is not None:
-        with Lock(mb.lock): apply_ack(mb,require(mb,a.role,allow_paused=True),a.role,a.ack_through)
+    ack_first(mb,a)
     mb.post(a.role,a.kind,b,a.expect_reply,to=a.to,reply_to=a.reply_to,broadcast=a.broadcast,forward=a.forward,
               expect_sid=s0["session_id"] if refs else None,extra={"actor":getattr(a,"actor",None),"artifacts":refs})
     # stderr, so a successful post stays silent on stdout. Not an ack: a post
@@ -4697,7 +5825,7 @@ def replay(a):
     marked where it is. Read-only: it writes nothing, acknowledges nothing and
     re-runs nothing."""
     mb=MB(root(a.repo)); s=named_or_active(mb,getattr(a,"session",None))
-    roles=participants(s)
+    roles=journal_roles(s)
     if a.only:
         if a.only not in roles: raise SystemExit(f"role not in session (participants: {', '.join(roles)})")
         roles=[a.only]
@@ -4810,7 +5938,7 @@ def transcript(a):
     mb=MB(root(a.repo))
     s=named_or_active(mb,getattr(a,"session",None))
     arr=[]
-    for r in participants(s):
+    for r in journal_roles(s):
         p=mb.journal(s,r)
         if p.exists():
             arr.extend(journal_records(p))
@@ -4848,9 +5976,25 @@ def parser():
                         "first line (spec M-6a); legacy accepts any first line starting `AGREE ` and keeps the claude/codex pair on "
                         "schema 1, for a peer on an older build")
     q.add_argument("--review-snapshot",action="store_true",
-                   help="close a unit only on the exact bytes its reviewers saw; every participant must run a build with this feature")
+                   help="close a unit only on the exact bytes its reviewers saw; every participant must run a build with this feature. "
+                        "The default for a strict session whose participants are all Claude Code, Codex or Antigravity CLI")
+    q.add_argument("--no-review-snapshot",action="store_true",help="start without review snapshots where they would be the default")
+    q.add_argument("--wake",choices=("native",),help="also wake each recipient through its own host (codex queue); the mailbox wake stays")
+    q.add_argument("--host-name",help="native wake, Claude participant: this session's own name as its host reports it (unambiguous there)")
+    q.add_argument("--allow-waiter-off",action="store_true",help="native wake: let a participant run with no waiter once every incoming direction is proven (a Required feature)")
+    q.add_argument("--standby",help="the participant(s), comma-separated in participant order, that stand by for the one reviewer seat: they get no mail, and the seat moves to the first healthy one by quota (a Required feature)")
     q.set_defaults(fn=start)
-    q=rc("join"); q.add_argument("--timeout",type=int,default=0); q.add_argument("--poll",type=float,default=1); q.set_defaults(fn=join)
+    q=rc("rebind"); q.add_argument("--host-name",help="Claude participant: the session's name exactly as its host reports it now")
+    q.add_argument("--wake-inputs",help="native wake: this host's own settings, k=v,... (host notes, Native wake)")
+    q.set_defaults(fn=rebind)
+    q=rc("unbind"); q.add_argument("--reason"); q.set_defaults(fn=unbind)
+    q=rc("wake-proof"); q.add_argument("--msg-id",required=True); q.add_argument("--attest",required=True,help="no-waiter,turn-ended,hint-started-turn")
+    q.set_defaults(fn=wake_proof)
+    q=rc("join"); q.add_argument("--timeout",type=int,default=0); q.add_argument("--poll",type=float,default=1)
+    q.add_argument("--wake-inputs",help="native wake: this host's own settings, k=v,... (host notes, Native wake)")
+    q.add_argument("--waiter",choices=("keep","off"),help="native wake: keep this role's waiter, or run without one once every incoming direction is proven")
+    q.add_argument("--host-name",help="native wake, Claude participant: this session's own name as its host reports it (unambiguous there)")
+    q.set_defaults(fn=join)
     q=rc("post"); q.add_argument("--kind",choices=sorted(KINDS),required=True); q.add_argument("--body"); q.add_argument("--body-file"); q.add_argument("--expect-reply",action="store_true")
     q.add_argument("--ack-through",help="acknowledge peer mail through N, or sender:N[,sender:N] with three participants")
     q.add_argument("--to",help="recipient(s), comma-separated; required with three participants unless replying")
@@ -4877,7 +6021,16 @@ def parser():
     q=rc("takeover"); q.add_argument("--from",dest="from_role",required=True); q.add_argument("--duty",choices=("owner","reviewer"),required=True); q.set_defaults(fn=takeover)
     q=rc("summary"); q.set_defaults(fn=summary)
     q=rc("reviewer-transfer"); q.add_argument("--to",required=True); q.set_defaults(fn=reviewer_transfer)
+    q=rc("quota-observe"); q.add_argument("--used-percent",type=float,help="the provider's highest used percentage over its quota windows; optional only with --usage-allowed no")
+    q.add_argument("--resume-at",help="when the windows at or above the limit reset (UTC)"); q.add_argument("--expect-session"); q.add_argument("--expect-epoch",type=int)
+    q.add_argument("--usage-allowed",choices=("yes","no","unknown"),default="unknown",help="the provider's own word on whether the account may be used"); q.set_defaults(fn=quota_observe)
+    q=rc("override-pause"); q.add_argument("--actor",choices=sorted(ACTORS),required=True); q.add_argument("--reason",required=True); q.set_defaults(fn=override_pause)
+    for n,f,h in (("add-standby",add_standby,"the seat account to add as the last standby"),
+                  ("remove-standby",remove_standby,"the standby to remove; never the seat holder")):
+        q=rc(n); q.add_argument("--standby",type=participant,required=True,help=h)
+        q.add_argument("--actor",choices=sorted(ACTORS),required=True,help="the user asked for this change (T-8)"); q.set_defaults(fn=f)
     q=rc("guard-write"); q.add_argument("--path"); q.set_defaults(fn=guard)
+    q.add_argument("--ack-through",help="acknowledge peer mail through N, or sender:N[,sender:N], before the check")
     q=rc("endpoint"); g=q.add_mutually_exclusive_group(required=True); g.add_argument("--register",action="store_true"); g.add_argument("--unregister",action="store_true")
     q.add_argument("--transport"); q.add_argument("--address"); q.add_argument("--ttl",type=int,help="seconds until the registration expires"); q.set_defaults(fn=endpoint)
     q=rc("accept"); q.add_argument("--msg-id",required=True); q.add_argument("--generation",type=int,required=True); q.set_defaults(fn=accept)

@@ -1,0 +1,1162 @@
+{
+ "id": "native-claude-a-post-tells-the-sender-to-message-its-peer",
+ "profiles": [
+  "two-party"
+ ],
+ "layers": [
+  "cli",
+  "state"
+ ],
+ "setup": {
+  "vcs": "git"
+ },
+ "steps": [
+  {
+   "cmd": [
+    "start",
+    "--role",
+    "claude-sol",
+    "--with",
+    "claude-astra",
+    "--task",
+    "fixture task",
+    "--wake",
+    "native",
+    "--host-name",
+    "sol"
+   ],
+   "env": {
+    "CLAUDE_CODE_SESSION_ID": "00000000-0000-4000-8000-0000000000c1"
+   },
+   "rc": 0,
+   "stdout": "STARTED session=<SID> role=driver peer=claude-astra work=fixture-task\nANCHOR=<REPO> source=flag\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/claude-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-sol",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c1",
+     "session_name": "sol",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/claude-astra.json": {
+     "from": {
+      "claude-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/claude-sol.json": {
+     "from": {
+      "claude-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude-astra.json": {
+     "role": "claude-astra",
+     "status": "not_joined",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/claude-sol.json": {
+     "role": "claude-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude-sol",
+     "owner": "claude-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude-sol": [
+       "ack"
+      ]
+     },
+     "delivery": "print",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "claude-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "join",
+    "--role",
+    "claude-astra",
+    "--timeout",
+    "1",
+    "--host-name",
+    "astra"
+   ],
+   "env": {
+    "CLAUDE_CODE_SESSION_ID": "00000000-0000-4000-8000-0000000000c2"
+   },
+   "rc": 0,
+   "stdout": "JOINED session=<SID> role=navigator peer=claude-sol work=fixture-task\nANCHOR=<REPO> source=flag\nTASK:\nfixture task\nNOTIFY_PEER target=sol text=\"pair: new mail claude-astra:1 - run peek\"\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/claude-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-astra",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c2",
+     "session_name": "astra",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/claude-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-sol",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c1",
+     "session_name": "sol",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/claude-astra.json": {
+     "from": {
+      "claude-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/claude-sol.json": {
+     "from": {
+      "claude-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude-astra.json": {
+     "role": "claude-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/claude-sol.json": {
+     "role": "claude-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude-sol",
+      "protocol": "1.5",
+      "msg_id": "claude-astra:1",
+      "to": [
+       "claude-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "claude-astra:1",
+      "route_trace": [
+       "claude-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude-sol",
+     "protocol": "1.5",
+     "msg_id": "claude-astra:1",
+     "to": [
+      "claude-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "claude-astra:1",
+     "route_trace": [
+      "claude-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude-sol",
+     "owner": "claude-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude-sol": [
+       "ack"
+      ],
+      "claude-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "claude-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/claude-astra.jsonl": [
+     {
+      "msg_id": "claude-astra:1",
+      "to": "claude-sol",
+      "via": "claude-sendmessage",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "instructed"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "post",
+    "--role",
+    "claude-sol",
+    "--kind",
+    "NOTE",
+    "--body",
+    "hello astra"
+   ],
+   "env": {
+    "CLAUDE_CODE_SESSION_ID": "00000000-0000-4000-8000-0000000000c1"
+   },
+   "rc": 0,
+   "stdout": "NOTIFY_PEER target=astra text=\"pair: new mail claude-sol:1 - run peek\"\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/claude-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-astra",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c2",
+     "session_name": "astra",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/claude-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-sol",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c1",
+     "session_name": "sol",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/claude-astra.json": {
+     "from": {
+      "claude-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/claude-sol.json": {
+     "from": {
+      "claude-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude-astra.json": {
+     "role": "claude-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/claude-sol.json": {
+     "role": "claude-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude-sol",
+      "protocol": "1.5",
+      "msg_id": "claude-astra:1",
+      "to": [
+       "claude-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "claude-astra:1",
+      "route_trace": [
+       "claude-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/claude-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "hello astra",
+      "owner": "claude-sol",
+      "protocol": "1.5",
+      "msg_id": "claude-sol:1",
+      "to": [
+       "claude-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude-sol:1",
+      "route_trace": [
+       "claude-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude-sol",
+     "protocol": "1.5",
+     "msg_id": "claude-astra:1",
+     "to": [
+      "claude-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "claude-astra:1",
+     "route_trace": [
+      "claude-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/claude-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "hello astra",
+     "owner": "claude-sol",
+     "protocol": "1.5",
+     "msg_id": "claude-sol:1",
+     "to": [
+      "claude-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude-sol:1",
+     "route_trace": [
+      "claude-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude-sol",
+     "owner": "claude-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude-sol": [
+       "ack"
+      ],
+      "claude-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "claude-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/claude-astra.jsonl": [
+     {
+      "msg_id": "claude-astra:1",
+      "to": "claude-sol",
+      "via": "claude-sendmessage",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "instructed"
+     }
+    ],
+    "sessions/<SID>/wakes/claude-sol.jsonl": [
+     {
+      "msg_id": "claude-sol:1",
+      "to": "claude-astra",
+      "via": "claude-sendmessage",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "instructed"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  },
+  {
+   "cmd": [
+    "peek",
+    "--role",
+    "claude-astra"
+   ],
+   "env": {
+    "CLAUDE_CODE_SESSION_ID": "00000000-0000-4000-8000-0000000000c2"
+   },
+   "rc": 0,
+   "stdout": "PEER claude-sol #1 NOTE [fixture-task#1]\nhello astra\n",
+   "stderr": "",
+   "state": {
+    "active.json": {
+     "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+    },
+    "active.v2.json": {
+     "session_id": "<SID>",
+     "driver": "claude-sol",
+     "status": "active",
+     "updated_at": "<TS>",
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "schema": 2
+    },
+    "sessions/<SID>/bindings/claude-astra.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-astra",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c2",
+     "session_name": "astra",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/bindings/claude-sol.json": {
+     "v": 1,
+     "session_id": "<SID>",
+     "role": "claude-sol",
+     "host": "claude",
+     "claude_session_id": "00000000-0000-4000-8000-0000000000c1",
+     "session_name": "sol",
+     "generation": 1,
+     "resumes": 0,
+     "bound_at": "<TS>"
+    },
+    "sessions/<SID>/cursor/claude-astra.json": {
+     "from": {
+      "claude-sol": {
+       "peer_seq": 0,
+       "delivered_seq": 1,
+       "delivered_counts": {
+        "1": 1
+       }
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/cursor/claude-sol.json": {
+     "from": {
+      "claude-astra": {
+       "peer_seq": 0,
+       "delivered_seq": 0,
+       "delivered_counts": {}
+      }
+     },
+     "health": {},
+     "stale_marks": []
+    },
+    "sessions/<SID>/health/claude-astra.json": {
+     "role": "claude-astra",
+     "status": "ready",
+     "generation": 2,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/health/claude-sol.json": {
+     "role": "claude-sol",
+     "status": "ready",
+     "generation": 1,
+     "updated_at": "<TS>",
+     "reason": null,
+     "resume_at": null
+    },
+    "sessions/<SID>/journal/claude-astra.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude-astra",
+      "kind": "HELLO",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "joined; navigator ready",
+      "owner": "claude-sol",
+      "protocol": "1.5",
+      "msg_id": "claude-astra:1",
+      "to": [
+       "claude-sol"
+      ],
+      "reply_to": null,
+      "broadcast": true,
+      "thread_id": "claude-astra:1",
+      "route_trace": [
+       "claude-astra"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/journal/claude-sol.jsonl": [
+     {
+      "seq": 1,
+      "at": "<TS>",
+      "role": "claude-sol",
+      "kind": "NOTE",
+      "work_unit": "fixture-task",
+      "unit_id": "1-<U>",
+      "expect_reply": false,
+      "body": "hello astra",
+      "owner": "claude-sol",
+      "protocol": "1.5",
+      "msg_id": "claude-sol:1",
+      "to": [
+       "claude-astra"
+      ],
+      "reply_to": null,
+      "broadcast": false,
+      "thread_id": "claude-sol:1",
+      "route_trace": [
+       "claude-sol"
+      ],
+      "ttl": null,
+      "forward": false
+     }
+    ],
+    "sessions/<SID>/latest/claude-astra.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude-astra",
+     "kind": "HELLO",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "joined; navigator ready",
+     "owner": "claude-sol",
+     "protocol": "1.5",
+     "msg_id": "claude-astra:1",
+     "to": [
+      "claude-sol"
+     ],
+     "reply_to": null,
+     "broadcast": true,
+     "thread_id": "claude-astra:1",
+     "route_trace": [
+      "claude-astra"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/latest/claude-sol.json": {
+     "seq": 1,
+     "at": "<TS>",
+     "role": "claude-sol",
+     "kind": "NOTE",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "expect_reply": false,
+     "body": "hello astra",
+     "owner": "claude-sol",
+     "protocol": "1.5",
+     "msg_id": "claude-sol:1",
+     "to": [
+      "claude-astra"
+     ],
+     "reply_to": null,
+     "broadcast": false,
+     "thread_id": "claude-sol:1",
+     "route_trace": [
+      "claude-sol"
+     ],
+     "ttl": null,
+     "forward": false
+    },
+    "sessions/<SID>/session.v2.json": {
+     "session_id": "<SID>",
+     "task": "fixture task",
+     "work_unit": "fixture-task",
+     "unit_id": "1-<U>",
+     "driver": "claude-sol",
+     "owner": "claude-sol",
+     "ownership_epoch": 1,
+     "status": "active",
+     "phase": "huddle",
+     "waiting": null,
+     "handoff": null,
+     "vcs": "git",
+     "base_head": "<SHA>",
+     "base_status": [],
+     "companions": [],
+     "absent_companions": [],
+     "caps": {
+      "claude-sol": [
+       "ack"
+      ],
+      "claude-astra": [
+       "ack"
+      ]
+     },
+     "delivery": "ack",
+     "protocol": "1.5",
+     "signoff": "strict",
+     "created_at": "<TS>",
+     "updated_at": "<TS>",
+     "requires": [
+      "participant-instances",
+      "strict-signoff"
+     ],
+     "schema": 2,
+     "participants": [
+      "claude-sol",
+      "claude-astra"
+     ],
+     "authority": {
+      "required_reviewers": [
+       "claude-astra"
+      ],
+      "advisers": []
+     },
+     "pauses": {},
+     "wake": {
+      "requested": "native"
+     }
+    },
+    "sessions/<SID>/wakes/claude-astra.jsonl": [
+     {
+      "msg_id": "claude-astra:1",
+      "to": "claude-sol",
+      "via": "claude-sendmessage",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "instructed"
+     }
+    ],
+    "sessions/<SID>/wakes/claude-sol.jsonl": [
+     {
+      "msg_id": "claude-sol:1",
+      "to": "claude-astra",
+      "via": "claude-sendmessage",
+      "trigger": "append",
+      "binding_generation": 1,
+      "sender_generation": 1,
+      "at": "<TS>",
+      "outcome": "instructed"
+     }
+    ],
+    "vcs.json": {
+     "vcs": "git",
+     "recorded_at": "<TS>"
+    }
+   }
+  }
+ ],
+ "final_state": {
+  "active.json": {
+   "$text": "N-PARTY SESSION <SID>: this mailbox needs a pair-programming build that supports N-party sessions. See active.v2.json.\n"
+  },
+  "active.v2.json": {
+   "session_id": "<SID>",
+   "driver": "claude-sol",
+   "status": "active",
+   "updated_at": "<TS>",
+   "participants": [
+    "claude-sol",
+    "claude-astra"
+   ],
+   "schema": 2
+  },
+  "sessions/<SID>/bindings/claude-astra.json": {
+   "v": 1,
+   "session_id": "<SID>",
+   "role": "claude-astra",
+   "host": "claude",
+   "claude_session_id": "00000000-0000-4000-8000-0000000000c2",
+   "session_name": "astra",
+   "generation": 1,
+   "resumes": 0,
+   "bound_at": "<TS>"
+  },
+  "sessions/<SID>/bindings/claude-sol.json": {
+   "v": 1,
+   "session_id": "<SID>",
+   "role": "claude-sol",
+   "host": "claude",
+   "claude_session_id": "00000000-0000-4000-8000-0000000000c1",
+   "session_name": "sol",
+   "generation": 1,
+   "resumes": 0,
+   "bound_at": "<TS>"
+  },
+  "sessions/<SID>/cursor/claude-astra.json": {
+   "from": {
+    "claude-sol": {
+     "peer_seq": 0,
+     "delivered_seq": 1,
+     "delivered_counts": {
+      "1": 1
+     }
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/cursor/claude-sol.json": {
+   "from": {
+    "claude-astra": {
+     "peer_seq": 0,
+     "delivered_seq": 0,
+     "delivered_counts": {}
+    }
+   },
+   "health": {},
+   "stale_marks": []
+  },
+  "sessions/<SID>/health/claude-astra.json": {
+   "role": "claude-astra",
+   "status": "ready",
+   "generation": 2,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/health/claude-sol.json": {
+   "role": "claude-sol",
+   "status": "ready",
+   "generation": 1,
+   "updated_at": "<TS>",
+   "reason": null,
+   "resume_at": null
+  },
+  "sessions/<SID>/journal/claude-astra.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "claude-astra",
+    "kind": "HELLO",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "joined; navigator ready",
+    "owner": "claude-sol",
+    "protocol": "1.5",
+    "msg_id": "claude-astra:1",
+    "to": [
+     "claude-sol"
+    ],
+    "reply_to": null,
+    "broadcast": true,
+    "thread_id": "claude-astra:1",
+    "route_trace": [
+     "claude-astra"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/journal/claude-sol.jsonl": [
+   {
+    "seq": 1,
+    "at": "<TS>",
+    "role": "claude-sol",
+    "kind": "NOTE",
+    "work_unit": "fixture-task",
+    "unit_id": "1-<U>",
+    "expect_reply": false,
+    "body": "hello astra",
+    "owner": "claude-sol",
+    "protocol": "1.5",
+    "msg_id": "claude-sol:1",
+    "to": [
+     "claude-astra"
+    ],
+    "reply_to": null,
+    "broadcast": false,
+    "thread_id": "claude-sol:1",
+    "route_trace": [
+     "claude-sol"
+    ],
+    "ttl": null,
+    "forward": false
+   }
+  ],
+  "sessions/<SID>/latest/claude-astra.json": {
+   "seq": 1,
+   "at": "<TS>",
+   "role": "claude-astra",
+   "kind": "HELLO",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": false,
+   "body": "joined; navigator ready",
+   "owner": "claude-sol",
+   "protocol": "1.5",
+   "msg_id": "claude-astra:1",
+   "to": [
+    "claude-sol"
+   ],
+   "reply_to": null,
+   "broadcast": true,
+   "thread_id": "claude-astra:1",
+   "route_trace": [
+    "claude-astra"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/latest/claude-sol.json": {
+   "seq": 1,
+   "at": "<TS>",
+   "role": "claude-sol",
+   "kind": "NOTE",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "expect_reply": false,
+   "body": "hello astra",
+   "owner": "claude-sol",
+   "protocol": "1.5",
+   "msg_id": "claude-sol:1",
+   "to": [
+    "claude-astra"
+   ],
+   "reply_to": null,
+   "broadcast": false,
+   "thread_id": "claude-sol:1",
+   "route_trace": [
+    "claude-sol"
+   ],
+   "ttl": null,
+   "forward": false
+  },
+  "sessions/<SID>/session.v2.json": {
+   "session_id": "<SID>",
+   "task": "fixture task",
+   "work_unit": "fixture-task",
+   "unit_id": "1-<U>",
+   "driver": "claude-sol",
+   "owner": "claude-sol",
+   "ownership_epoch": 1,
+   "status": "active",
+   "phase": "huddle",
+   "waiting": null,
+   "handoff": null,
+   "vcs": "git",
+   "base_head": "<SHA>",
+   "base_status": [],
+   "companions": [],
+   "absent_companions": [],
+   "caps": {
+    "claude-sol": [
+     "ack"
+    ],
+    "claude-astra": [
+     "ack"
+    ]
+   },
+   "delivery": "ack",
+   "protocol": "1.5",
+   "signoff": "strict",
+   "created_at": "<TS>",
+   "updated_at": "<TS>",
+   "requires": [
+    "participant-instances",
+    "strict-signoff"
+   ],
+   "schema": 2,
+   "participants": [
+    "claude-sol",
+    "claude-astra"
+   ],
+   "authority": {
+    "required_reviewers": [
+     "claude-astra"
+    ],
+    "advisers": []
+   },
+   "pauses": {},
+   "wake": {
+    "requested": "native"
+   }
+  },
+  "sessions/<SID>/wakes/claude-astra.jsonl": [
+   {
+    "msg_id": "claude-astra:1",
+    "to": "claude-sol",
+    "via": "claude-sendmessage",
+    "trigger": "append",
+    "binding_generation": 1,
+    "sender_generation": 1,
+    "at": "<TS>",
+    "outcome": "instructed"
+   }
+  ],
+  "sessions/<SID>/wakes/claude-sol.jsonl": [
+   {
+    "msg_id": "claude-sol:1",
+    "to": "claude-astra",
+    "via": "claude-sendmessage",
+    "trigger": "append",
+    "binding_generation": 1,
+    "sender_generation": 1,
+    "at": "<TS>",
+    "outcome": "instructed"
+   }
+  ],
+  "vcs.json": {
+   "vcs": "git",
+   "recorded_at": "<TS>"
+  }
+ },
+ "provenance": {
+  "build": "710f938afb79+dirty:pair.py",
+  "sha12": "3797b4157a77",
+  "note": "captured from the reference and reviewed; never regenerate with a build under test"
+ }
+}

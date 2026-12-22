@@ -242,6 +242,13 @@ python run.py --participant codex=<command> --participant localpilot=<command>
   feature refuses such a session by design. It becomes mandatory once the
   participant claims the feature. `--review-snapshot` did so: its fixtures are
   mandatory, two of them with LocalPilot as the unit's owner.
+- A fixture `start` that names neither `--review-snapshot` nor
+  `--no-review-snapshot` means a session without review snapshots. The
+  reference would turn them on by itself for some participant sets, so the
+  runner adds `--no-review-snapshot` to such a step; the fixture's own `cmd`
+  is unchanged. A `--reference` build must therefore know that flag (skill
+  3.17.0 or later). `--check-legacy` and `--capture-legacy` builds get the
+  step as written.
 - Checking uses the STATE layer plus **obs** instead of the full CLI layer:
   - the exit code of every step;
   - peer mail from `watch` and `peek`, compared as blocks;

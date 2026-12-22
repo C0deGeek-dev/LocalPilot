@@ -55,9 +55,15 @@ pub const PROTOCOL: &str = "1.4";
 
 /// Features this crate implements that a record may name in `requires`
 /// (spec V-8). Sessions opt into quota transitions explicitly.
+///
+/// `native-waiter-off` is implemented for `localpilot` roles only: a post
+/// from one is never a native wake (spec N-5), so it owes a waiterless peer
+/// nothing. [`session::native_wake_owed`] names the roles this crate refuses
+/// to act as in such a session.
 pub const FEATURES: &[&str] = &[
     "quota-takeover",
     "strict-signoff",
     "participant-instances",
     "review-snapshot",
+    "native-waiter-off",
 ];

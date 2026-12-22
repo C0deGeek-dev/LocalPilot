@@ -2,6 +2,52 @@
 
 This file starts the decision log. Add new records at the top.
 
+## ADR-0298: The Native Mesh Participant Reads Sessions That Allow A Waiter To Be Off
+
+**Status:** accepted · **Date:** 2026-12-22. Builds on ADR-0293.
+
+**Context.** The mailbox specification's native wake (protocol 1.5, §8c) lets
+a post wake its recipient through the recipient host's own mechanism. A
+session started with `--wake native --allow-waiter-off` requires the feature
+`native-waiter-off`: a Claude Code or Codex participant may then run no
+waiter and read mail only when woken. The native participant did not know the
+feature, so it refused every command in such a session, `status` included,
+and the conformance suite's participant profile lists a fixture for it. The
+vendored suite was pinned before native wake existed, so the gap did not
+show.
+
+**Decision.**
+1. **The feature is accepted for `localpilot` roles.** The specification
+   gives a `localpilot` sender no native route (N-5) and LocalPilot keeps its
+   endpoint push, so its posts owe a waiterless peer nothing. A proof needs a
+   native route (N-11), so no participant's waiter can be off on the strength
+   of a wake from LocalPilot.
+2. **A Claude Code or Codex role is refused in such a session.** A post from
+   one owes the recipient a native wake (`codex queue`, or a `NOTIFY_PEER`
+   line), which this build does not send. Every command that names such a
+   role, the MCP server's tools included, refuses before any write and points
+   at the reference harness. Commands that name no role, such as `status`,
+   work.
+3. **Plain native wake needs nothing.** It adds no required feature; the
+   specification lets a build without it operate the session with mailbox
+   wake only.
+4. **`status` does not print the `WAKE` and `WAITER` lines** (N-12). The
+   participant profile does not require them, and this build holds none of
+   the facts they report.
+5. **A delivered review request names its snapshot digest.** The `watch` and
+   `peek` heading of a message that carries `review_snapshot` adds
+   ` snapshot=<digest>` before `REPLY_REQUIRED` (RS-6).
+6. **The vendored suite moves to the reference's current commit.** It adds
+   the fixtures for native wake, the reviewer seat pool and the Antigravity
+   CLI host; the runner skips those this participant takes no part in.
+
+**Consequences.** A session with LocalPilot and a waiterless Codex or Claude
+Code peer now runs. A host that reaches the mailbox through
+`localpilot mesh` as its own role must use the reference harness in a
+`native-waiter-off` session. The seat-pool features (`standby-seat`,
+`standby-pool`, `standby-change`) and the `agy` host (`host-agy`) stay
+unsupported: a session that requires one is still refused.
+
 ## ADR-0297: Pages Fit The Context Bound, Read-Backs Never Spill, And Unrestricted Runs Unmeasured Commands With A Warning
 
 **Status:** accepted · **Date:** 2026-12-08. Amends ADR-0248 and ADR-0252.

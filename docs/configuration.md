@@ -482,6 +482,24 @@ companion repository, which it cannot read. `status` shows
 `REVIEW_SNAPSHOT on` with the current request and digest; `guard-write` and
 `post` print `REVIEW_PENDING` and `UNRESOLVED_STEER` reminders on stderr.
 
+A `REVIEW_REQUEST` that `watch` or `peek` delivers names the digest in its
+heading, as ` snapshot=<digest>` before `REPLY_REQUIRED`, so a reviewer can
+quote it in the verdict.
+
+#### Native wake
+
+The reference's `start --wake native` lets a post wake a Codex or Claude Code
+recipient through that host's own mechanism. The native participant sends no
+native wake and needs none: it keeps its endpoint push. It takes part in such
+a session as a `localpilot` role, including one started with
+`--allow-waiter-off` (feature `native-waiter-off`), where a Codex or Claude
+Code peer may run without a waiter. In a `native-waiter-off` session
+`localpilot mesh` refuses to act as a `claude` or `codex` role, the MCP
+server included, because a post from such a role owes its recipient a native
+wake; use the reference harness for that role. `status` does not print the
+reference's `WAKE` and `WAITER` lines. A session that requires a reviewer
+seat pool (`--standby`) or an Antigravity CLI participant is refused.
+
 #### Artifacts, usage, quota takeover, and advisory context
 
 Mail can carry

@@ -122,6 +122,27 @@ pub fn is_participant_name(name: &str) -> bool {
     })
 }
 
+/// The host a participant name starts with (spec §1).
+#[must_use]
+pub fn host_of(name: &str) -> &str {
+    name.split('-').next().unwrap_or(name)
+}
+
+/// Whether a post by `role` in session `record` owes its recipients a native
+/// wake that this crate does not send (spec N-5, N-10).
+///
+/// In a session that requires `native-waiter-off` a participant may run no
+/// waiter and then reads mail only when its host is woken. A Claude Code or
+/// Codex sender owes that wake; a `localpilot` sender owes none.
+#[must_use]
+pub fn native_wake_owed(record: &Map<String, Value>, role: &str) -> bool {
+    host_of(role) != "localpilot"
+        && record
+            .get("requires")
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.iter().any(|f| f.as_str() == Some("native-waiter-off")))
+}
+
 /// Refuse a record whose participants are not participant names, or that
 /// names an instance without schema 2 and the `participant-instances`
 /// feature (spec §1, V-3).
@@ -399,6 +420,22 @@ mod tests {
         assert!(matches!(active(&mb), Err(MeshError::Corrupt(_))));
         fs::write(mb.active_v1(), "{").unwrap();
         assert!(matches!(active(&mb), Err(MeshError::Corrupt(_))));
+    }
+
+    #[test]
+    fn a_session_that_allows_a_waiter_to_be_off_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let mb = schema1(
+            dir.path(),
+            json!({"wake": {"requested": "native"}, "requires": ["native-waiter-off"]}),
+        );
+        assert!(active(&mb).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_role_is_of_the_host_its_name_starts_with() {
+        assert_eq!(host_of("localpilot"), "localpilot");
+        assert_eq!(host_of("codex-sol"), "codex");
     }
 
     #[test]

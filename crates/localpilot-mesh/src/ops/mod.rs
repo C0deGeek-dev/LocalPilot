@@ -182,6 +182,7 @@ impl Mesh {
                 parts.join(", ")
             )));
         }
+        native_wake_served(&s, role)?;
         match status(&s) {
             "completed" | "abandoned" => Err(refused("SESSION_CLOSED")),
             "parked" => Err(refused("SESSION_PARKED")),
@@ -301,6 +302,19 @@ impl Mesh {
 }
 
 // --- record helpers ----------------------------------------------------------
+
+/// Refuse to act as a role whose posts owe a native wake this crate does not
+/// send ([`session::native_wake_owed`]). Checked before any write, so the
+/// refusal changes nothing.
+pub(crate) fn native_wake_served(s: &Obj, role: &str) -> Result<(), MeshError> {
+    if session::native_wake_owed(s, role) {
+        return Err(refused(format!(
+            "this session lets a participant run without a waiter (native-waiter-off), and this build sends no native wake for {role}; \
+             act as {role} with the reference harness. Nothing was changed"
+        )));
+    }
+    Ok(())
+}
 
 pub(crate) fn refused(msg: impl Into<String>) -> MeshError {
     MeshError::Refused(msg.into())

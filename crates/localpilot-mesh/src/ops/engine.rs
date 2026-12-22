@@ -1541,6 +1541,50 @@ mod tests {
     }
 
     #[test]
+    fn only_a_localpilot_role_acts_where_a_waiter_may_be_off() {
+        // Bug it prevents: mail from a Claude or Codex role, posted through
+        // this build, waiting unread by a peer that runs no waiter.
+        let (_d, root) = fixture();
+        let m = mesh(&root);
+        edit_session(&root, "wake", json!({"requested": "native"}));
+        edit_session(&root, "requires", json!(["native-waiter-off"]));
+        let note = |to: &str| PostArgs {
+            kind: "NOTE".into(),
+            body: "hi".into(),
+            to: Some(to.into()),
+            ..PostArgs::default()
+        };
+        let err = m.post("claude", &note("localpilot")).unwrap_err();
+        assert!(err.to_string().contains("native-waiter-off"), "{err}");
+        let journal = |role: &str| {
+            root.join(".pair-programming")
+                .join("sessions")
+                .join(SID)
+                .join("journal")
+                .join(format!("{role}.jsonl"))
+        };
+        assert!(
+            !journal("claude").exists(),
+            "a refused post appends nothing"
+        );
+        let before = std::fs::read_to_string(session_path(&root)).unwrap();
+        let err = m
+            .join("claude", 1, std::time::Duration::from_millis(10))
+            .unwrap_err();
+        assert!(err.to_string().contains("native-waiter-off"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(session_path(&root)).unwrap(),
+            before,
+            "a refused join writes nothing"
+        );
+        assert_eq!(m.post("localpilot", &note("claude")).unwrap().code, 0);
+        assert_eq!(
+            crate::jsonl::records(&journal("localpilot")).unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
     fn receive_delivers_like_peek_and_redelivers_until_acknowledged() {
         let (_d, root) = fixture();
         let m = mesh(&root);
