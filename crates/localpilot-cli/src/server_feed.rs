@@ -1507,7 +1507,10 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    // One thread: the pump cannot read between the sends below, so the
+    // channel always overflows. On a second worker it could keep up, and then
+    // nothing is lost and no rebuild happens.
+    #[tokio::test]
     async fn a_pump_that_lags_its_source_rebuilds_from_the_registry() {
         let (approver, _ask_rx, registry) = localpilot_rpc::RpcApprover::new();
         let approver: &'static localpilot_rpc::RpcApprover = Box::leak(Box::new(approver));
