@@ -175,6 +175,9 @@ enum Op {
         role: String,
         #[arg(long)]
         path: Option<PathBuf>,
+        /// Acknowledge peer mail through here before the check.
+        #[arg(long)]
+        ack_through: Option<String>,
     },
     HandoffOffer {
         #[arg(long)]
@@ -441,6 +444,7 @@ fn dispatch(mesh: &Mesh, op: Op) -> Result<u8, MeshError> {
                             .collect()
                     })
                     .unwrap_or_default(),
+                ..PostArgs::default()
             };
             if !artifacts.is_empty() {
                 a.extra
@@ -518,7 +522,11 @@ fn dispatch(mesh: &Mesh, op: Op) -> Result<u8, MeshError> {
             }
         }
         Op::Transcript { session } => mesh.transcript(session.as_deref())?,
-        Op::GuardWrite { role, path } => mesh.guard_write(&role, path.as_deref())?,
+        Op::GuardWrite {
+            role,
+            path,
+            ack_through,
+        } => mesh.guard_write(&role, path.as_deref(), ack_through.as_deref())?,
         Op::HandoffOffer { role, to } => mesh.handoff_offer(&role, to.as_deref())?,
         Op::HandoffAccept { role, actor } => mesh.handoff_accept_as(&role, actor.as_deref())?,
         Op::HandoffDecline { role, actor } => mesh.handoff_decline(&role, actor.as_deref())?,

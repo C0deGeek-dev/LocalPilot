@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::render::{route_marks, unit_label};
+use super::seat::{seat_gate, seat_pool, Gate};
 use super::{
-    delivery, num, others, participants, refused, schema, seq_of, sid, str_of, strings, the_peer,
-    visible, waiting_map, Mesh, Obj, DOWN,
+    delivery, num, others, parse_msg_id, participants, refused, schema, seq_of, sid, str_of,
+    strings, the_peer, visible, waiting_map, Mesh, Obj, DOWN,
 };
 use crate::error::MeshError;
 use crate::fsio;
@@ -236,10 +237,7 @@ fn parse_ack(s: &Obj, role: &str, through: &str) -> Result<Vec<(String, i64)>, M
     let mut vec: Vec<(String, i64)> = Vec::new();
     for part in t.split(',') {
         let part = part.trim();
-        let parsed = part.split_once(':').filter(|(snd, n)| {
-            !snd.is_empty() && snd.bytes().all(|b| b.is_ascii_lowercase()) && positive(n)
-        });
-        let Some((snd, n)) = parsed else {
+        let Some((snd, n)) = parse_msg_id(part) else {
             return Err(refused(format!(
                 "cannot read acknowledgement {part:?}; expected sender:N"
             )));
@@ -258,9 +256,6 @@ fn parse_ack(s: &Obj, role: &str, through: &str) -> Result<Vec<(String, i64)>, M
                 "{snd} is named twice in the acknowledgement"
             )));
         }
-        let n = n
-            .parse()
-            .map_err(|_| refused(format!("cannot read acknowledgement {part:?}")))?;
         vec.push((snd.to_owned(), n));
     }
     Ok(vec)
@@ -601,7 +596,17 @@ impl Mesh {
             let mut head = true;
             for m in self.journal_after(s, snd, num_at(&st, "peer_seq"))? {
                 let seq = seq_of(&m);
-                if !visible(&m, role) {
+                let gate = if visible(&m, role) {
+                    seat_gate(s, &m, role)
+                } else {
+                    Gate::Skip
+                };
+                // Held mail ends this sender's scan with the cursor before it:
+                // the role may take the seat before its next read.
+                if gate == Gate::Hold {
+                    break;
+                }
+                if gate == Gate::Skip {
                     if head || !acking {
                         st.insert("peer_seq".into(), json!(seq));
                     }
@@ -660,7 +665,13 @@ impl Mesh {
             return Ok((Some(mail), pending(c)));
         }
         let mut hs = obj_of(c.get("health"));
+        let pool = seat_pool(s);
         for snd in &peers {
+            // Only the owner acts on a seat account's health; a notice to
+            // another member of the pool would cost it a turn for nothing.
+            if pool.iter().any(|r| r == role) && pool.contains(snd) {
+                continue;
+            }
             let h = self.health_of(s, snd)?;
             let gen = num_at(&h, "generation");
             let mut hc = obj_of(hs.get(snd));
@@ -862,7 +873,7 @@ impl Mesh {
             let newest = self
                 .journal_after(&s, &sender, acked)?
                 .iter()
-                .filter(|m| super::delivery::addressed_to(m, role))
+                .filter(|m| super::delivery::addressed_to(&s, m, role))
                 .map(seq_of)
                 .max();
             if let Some(n) = newest {

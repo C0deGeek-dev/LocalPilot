@@ -497,8 +497,34 @@ Code peer may run without a waiter. In a `native-waiter-off` session
 `localpilot mesh` refuses to act as a `claude` or `codex` role, the MCP
 server included, because a post from such a role owes its recipient a native
 wake; use the reference harness for that role. `status` does not print the
-reference's `WAKE` and `WAITER` lines. A session that requires a reviewer
-seat pool (`--standby`) or an Antigravity CLI participant is refused.
+reference's `WAKE` and `WAITER` lines.
+
+#### Reviewer seat pools and Antigravity CLI participants
+
+The native participant works in a session where several accounts share one
+reviewer seat (the reference's `start --standby` or `add-standby`) and in one
+with an Antigravity CLI participant (`agy`). LocalPilot is the owner in such a
+pool: the accounts that share the seat are Codex or Antigravity CLI accounts.
+
+- A standby receives no mail. `post --to <standby>` is refused with
+  `STANDBY_NO_MAIL`, and `status` names the standbys at the end of its
+  `AUTHORITY` line.
+- When the seat moves, or its holder returns from a quota pause, earlier
+  review requests and agreements stop counting. `mesh run --own` then asks the
+  current holder for a new review and keeps its write access.
+- When no account can review, the session pauses. The reference's
+  `override-pause` lets the owner keep writing; `complete` and `next-unit`
+  stay refused until a reviewer is back and agrees.
+- `handoff-offer`, the quota takeover commands and `next-unit --advisers` are
+  refused: only quota moves the seat, and the owner keeps the unit.
+
+`quota-observe`, `override-pause`, `add-standby` and `remove-standby` are
+reference operations: run them with `pair.py`. `localpilot mesh` honours what
+they record.
+
+`guard-write --ack-through <sender>:<n>` acknowledges mail before the write
+check, in one command. The acknowledgement stands even when the write is
+denied.
 
 #### Artifacts, usage, quota takeover, and advisory context
 

@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use super::post::{Expect, PostArgs};
 use super::read::num_at;
 use super::review;
+use super::seat::{override_applies, refuse_in_seat_session, standby_on};
 use super::signoff::{agreement_problem, decision_text, STRICT_SIGNOFF};
 use super::{
     authority, participants, refused, schema, seq_of, settle_status, sid, str_of, strings,
@@ -496,11 +497,22 @@ impl Mesh {
     }
 
     /// `guard-write`: may `role` write now, and, with `path`, there?
-    /// Every denial is exit 4 with a `WRITE_DENIED` line.
+    /// Every denial is exit 4 with a `WRITE_DENIED` line. `ack_through` is
+    /// applied first and stands whatever the answer is.
     ///
     /// # Errors
-    /// A refusal from [`Mesh::require`]; a path in a companion tree.
-    pub fn guard_write(&self, role: &str, path: Option<&Path>) -> Result<Out, MeshError> {
+    /// A refusal from [`Mesh::require`] or of the acknowledgement; a path in a
+    /// companion tree.
+    pub fn guard_write(
+        &self,
+        role: &str,
+        path: Option<&Path>,
+        ack_through: Option<&str>,
+    ) -> Result<Out, MeshError> {
+        if let Some(through) = ack_through {
+            let _g = self.state_lock()?;
+            self.apply_ack(&self.require(role, true)?, role, through)?;
+        }
         let s = self.require(role, true)?;
         if let Some(line) = write_denied(&s, role) {
             return Ok(Out {
@@ -598,6 +610,7 @@ impl Mesh {
             if str_of(&s, "owner") != Some(role) {
                 return Err(refused("only owner may offer handoff"));
             }
+            refuse_in_seat_session(&s)?;
             let others: Vec<String> = participants(&s).into_iter().filter(|r| r != role).collect();
             let to = match to {
                 None => match others.as_slice() {
@@ -888,12 +901,17 @@ impl Mesh {
     /// `complete`: the owner closes the session on its reviewers' agreement.
     ///
     /// # Errors
-    /// Not the owner; no standing agreement.
+    /// Not the owner; a pending handoff; no standing agreement.
     pub fn complete(&self, role: &str) -> Result<Out, MeshError> {
         let _g = self.state_lock()?;
         let mut s = self.require(role, false)?;
         if str_of(&s, "owner") != Some(role) {
             return Err(refused("only current owner may close"));
+        }
+        if s.get("handoff").is_some_and(|h| !h.is_null()) {
+            return Err(refused(
+                "a handoff is pending; settle ownership before completing the session",
+            ));
         }
         self.peer_agreed(&s, role)?;
         s.insert("status".into(), json!("completed"));
@@ -928,8 +946,15 @@ impl Mesh {
             ));
         }
         let (owner, required, advisers) = authority(&s);
-        let adv = a.advisers.clone().unwrap_or_else(|| advisers.join(","));
-        let auth = declare_authority(&participants(&s), &owner, &adv)?;
+        let auth = if standby_on(&s) {
+            if a.advisers.is_some() {
+                return Err(refused("--advisers is refused in a standby-seat session: the reviewer seat and the standby carry over"));
+            }
+            s.get("authority").cloned().unwrap_or(Value::Null)
+        } else {
+            let adv = a.advisers.clone().unwrap_or_else(|| advisers.join(","));
+            declare_authority(&participants(&s), &owner, &adv)?
+        };
         self.peer_agreed(&s, role)?;
         // Observe every tree before anything changes: a failed probe leaves
         // the unit open exactly as it was.
@@ -1083,7 +1108,8 @@ fn dunce_canonical(p: &Path) -> std::io::Result<PathBuf> {
 /// both decide through this, each on a single read of the record.
 pub(crate) fn write_denied(s: &Obj, role: &str) -> Option<String> {
     let handoff = s.get("handoff").is_some_and(|h| !h.is_null());
-    if str_of(s, "status") == Some("active") && str_of(s, "owner") == Some(role) && !handoff {
+    let open = str_of(s, "status") == Some("active") || override_applies(s);
+    if open && str_of(s, "owner") == Some(role) && !handoff {
         return None;
     }
     Some(format!(
@@ -1296,7 +1322,7 @@ mod tests {
         dir_link(&anchor.join("link"), &outside);
         dir_link(&plans.join("records").join("away"), &outside);
         let mesh = Mesh::at(&dunce_canonical(&anchor).unwrap(), "flag");
-        let guard = |p: PathBuf| mesh.guard_write("claude", Some(&p)).unwrap();
+        let guard = |p: PathBuf| mesh.guard_write("claude", Some(&p), None).unwrap();
 
         assert_eq!(
             guard(anchor.join("src").join("new.txt")).code,

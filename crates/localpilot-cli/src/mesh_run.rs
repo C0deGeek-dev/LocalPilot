@@ -455,20 +455,10 @@ async fn ownership(
 }
 
 fn owner_escalation(mesh: &Mesh, role: &str, why: &str) -> Result<PostArgs, Failure> {
-    let reviewers = mesh
-        .session_summary()?
-        .map(|s| {
-            s.participants
-                .into_iter()
-                .filter(|p| p != role)
-                .collect::<Vec<_>>()
-                .join(",")
-        })
-        .unwrap_or_default();
     Ok(PostArgs {
         kind: "ESCALATE".into(),
         body: format!("{role} (the owner) stops here: {why}. A person or another participant needs to take this unit on."),
-        to: Some(reviewers),
+        to: Some(mesh.reachable(role)?),
         ..PostArgs::default()
     })
 }

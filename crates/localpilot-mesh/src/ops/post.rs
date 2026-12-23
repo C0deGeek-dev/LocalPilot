@@ -3,15 +3,18 @@
 
 use serde_json::{json, Value};
 
+use super::read::num_at;
+use super::seat::{
+    recipients, seat_pool, session_protocol, standby_on, standbys, superseded, NO_MAIL,
+};
 use super::{
-    clear_pause, num, others, participants, pauses, refused, schema, seq_of, sid, str_of, strings,
+    clear_pause, num, participants, pauses, refused, schema, seq_of, sid, str_of, strings,
     the_peer, waiting_map, Mesh, Obj, Out, BROADCAST_KINDS, FORWARD_TTL, KINDS, MAX_BODY,
 };
 use crate::error::MeshError;
 use crate::jsonl;
 use crate::lock::Lock;
 use crate::timefmt::utc_now;
-use crate::PROTOCOL;
 
 use super::review;
 
@@ -28,6 +31,9 @@ pub struct PostArgs {
     pub forward: bool,
     /// `N` or `sender:N[,sender:N]`, acknowledged before the post.
     pub ack_through: Option<String>,
+    /// Post only while this is still the session's `ownership_epoch`: a seat
+    /// notice belongs to the transition that left that epoch (spec T-6).
+    pub seat_epoch: Option<i64>,
     /// Optional record keys (spec M-8, U-6): each is written only when it is
     /// not null, so an older reader sees nothing it must understand.
     pub extra: Obj,
@@ -83,6 +89,7 @@ struct Route {
 
 fn check_recipients(s: &Obj, role: &str, named: &[String]) -> Result<(), MeshError> {
     let parts = participants(s);
+    let sb = standbys(s);
     for x in named {
         if !parts.contains(x) {
             return Err(refused(format!(
@@ -92,6 +99,11 @@ fn check_recipients(s: &Obj, role: &str, named: &[String]) -> Result<(), MeshErr
         }
         if x == role {
             return Err(refused("a participant cannot address itself"));
+        }
+        if sb.contains(x) {
+            return Err(refused(format!(
+                "{NO_MAIL} {x} is on standby: it receives no mail until it holds the reviewer seat"
+            )));
         }
     }
     let mut seen = named.to_vec();
@@ -170,7 +182,7 @@ impl Mesh {
                 return Err(refused("--broadcast and --to are exclusive"));
             }
             return Ok(Some(Route {
-                to: others(s, role),
+                to: recipients(s, role),
                 broadcast: true,
                 reply_to: None,
                 thread_id: None,
@@ -293,7 +305,7 @@ impl Mesh {
             }));
         }
         if named.is_empty() {
-            let o = others(s, role);
+            let o = recipients(s, role);
             if o.len() != 1 {
                 return Err(refused(format!(
                     "--to is required with {} participants",
@@ -339,11 +351,23 @@ impl Mesh {
                 )));
             }
         }
+        if let Some(epoch) = a.seat_epoch.filter(|e| *e != num_at(&s, "ownership_epoch")) {
+            return Err(superseded(epoch));
+        }
         let kind = a.kind.as_str();
         if !KINDS.contains(&kind) {
             return Err(refused("invalid kind"));
         }
-        let route = self.address(&s, role, a, internal)?;
+        // A guarded post was planned on an earlier read: a recipient that went on
+        // standby since then makes it stale, not wrong.
+        let route = self
+            .address(&s, role, a, internal)
+            .map_err(|e| match (e, guard) {
+                (MeshError::Refused(why), Some(_)) if why.starts_with(NO_MAIL) => {
+                    refused(format!("STALE {why}"))
+                }
+                (e, _) => e,
+            })?;
         let body = a.body.trim();
         if body.is_empty() {
             return Err(refused("refusing to post an empty message; a body that failed to render is worse than no post, because the peer treats it as a real turn"));
@@ -365,8 +389,13 @@ impl Mesh {
             None
         };
         // A post is proof of life: it clears the poster's own recorded pause,
-        // provided nobody replaced that pause since this command read it.
-        let entry_pause = pauses(&s).get(role).cloned();
+        // provided nobody replaced that pause since this command read it. A seat
+        // account's pause clears only by its join or its own quota reading: its
+        // seat notices are posted while it is paused (spec T-6).
+        let entry_pause = pauses(&s)
+            .get(role)
+            .filter(|_| !seat_pool(&s).iter().any(|r| r == role))
+            .cloned();
         if let Some(ep) = &entry_pause {
             let _g = self.state_lock()?;
             if let Some(mut fresh) = self.active()? {
@@ -381,11 +410,7 @@ impl Mesh {
         let jp = self.mb.journal(sid(&s), role);
         let m = {
             let _g = Lock::acquire(&self.mb.role_lock(sid(&s), role))?;
-            let last = self
-                .read_obj(&self.mb.latest(sid(&s), role))?
-                .map_or(0, |l| seq_of(&l));
-            let head = jsonl::records(&jp)?.last().map_or(0, seq_of);
-            let seq = last.max(head) + 1;
+            let seq = self.journal_head(&s, role)? + 1;
             let at = utc_now();
             let mut m = Obj::new();
             m.insert("seq".into(), json!(seq));
@@ -408,8 +433,12 @@ impl Mesh {
                     s.get("owner").cloned().unwrap_or(Value::Null),
                 );
             }
+            // The seat epoch it was addressed under, for the seat gate (T-6).
+            if standby_on(&s) {
+                m.insert("epoch".into(), json!(num_at(&s, "ownership_epoch")));
+            }
             if seq == 1 {
-                m.insert("protocol".into(), json!(PROTOCOL));
+                m.insert("protocol".into(), json!(session_protocol(&s)));
             }
             if let Some(r) = &route {
                 let mid = format!("{role}:{seq}");
@@ -483,7 +512,10 @@ impl Mesh {
                 self.set_health(&fresh, role, "ready", None, None)?;
             }
         }
-        if fresh.get("unit_id") == m.get("unit_id") {
+        // A seat move ends what a post may answer or open, as a unit boundary
+        // does (spec T-6).
+        let same_epoch = !m.contains_key("epoch") || m.get("epoch") == fresh.get("ownership_epoch");
+        if fresh.get("unit_id") == m.get("unit_id") && same_epoch {
             let seq = seq_of(m);
             let at = m.get("at").cloned().unwrap_or(Value::Null);
             let kind = str_of(m, "kind").unwrap_or_default();

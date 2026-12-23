@@ -50,7 +50,8 @@ pub use layout::Mailbox;
 pub use ops::{Mesh, Out};
 pub use timefmt::{parse_utc, utc_now};
 
-/// The protocol version this crate implements (spec V-2).
+/// The protocol version a plain session's first records carry (spec V-2); a
+/// session that requires a later feature is stamped with that feature's version.
 pub const PROTOCOL: &str = "1.4";
 
 /// Features this crate implements that a record may name in `requires`
@@ -66,4 +67,8 @@ pub const FEATURES: &[&str] = &[
     "participant-instances",
     "review-snapshot",
     "native-waiter-off",
+    "standby-seat",
+    "standby-pool",
+    "standby-change",
+    "host-agy",
 ];

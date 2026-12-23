@@ -249,7 +249,7 @@ fn a_native_owner_closes_only_on_the_bytes_the_reference_agreed_to() {
         "{status}"
     );
     // The owner is warned when it writes over a current review.
-    let guard = p.mesh().guard_write("localpilot", None).unwrap();
+    let guard = p.mesh().guard_write("localpilot", None, None).unwrap();
     assert!(
         guard
             .stderr

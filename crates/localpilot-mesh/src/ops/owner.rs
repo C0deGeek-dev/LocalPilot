@@ -20,8 +20,9 @@ use serde_json::Value;
 use super::engine::fingerprint_of;
 use super::post::{Expect, PostArgs};
 use super::read::num_at;
+use super::seat::standby_on;
 use super::signoff::agreement_problem;
-use super::unit::git;
+use super::unit::{git, write_denied};
 use super::{authority, participants, seq_of, sid, str_of, Mesh, Obj, MAX_BODY};
 use crate::error::MeshError;
 use crate::jsonl;
@@ -44,7 +45,8 @@ pub struct OwnerTask {
 /// Where the owner stands.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OwnerState {
-    /// Not the owner of an active unit (or a handoff is pending).
+    /// May not write the tree now: not the owner, a pending handoff, or a
+    /// paused session without the owner's override.
     NotOwner,
     /// A request is open and not every required reviewer has answered it.
     Waiting(String),
@@ -72,8 +74,7 @@ impl Mesh {
     /// A refusal reading the session or a journal.
     pub fn owner_state(&self, role: &str) -> Result<OwnerState, MeshError> {
         let s = self.require(role, true)?;
-        let handoff = s.get("handoff").is_some_and(|h| !h.is_null());
-        if str_of(&s, "status") != Some("active") || str_of(&s, "owner") != Some(role) || handoff {
+        if write_denied(&s, role).is_some() {
             return Ok(OwnerState::NotOwner);
         }
         let unit = str_of(&s, "unit_id").map(str::to_owned);
@@ -90,9 +91,15 @@ impl Mesh {
             .map(seq_of)
             .max()
             .unwrap_or(0);
+        // A request from before the reviewer seat last moved or came back can no
+        // longer be agreed to, and a new holder never receives it (spec T-6).
+        let current =
+            |m: &Obj| !standby_on(&s) || num_at(m, "epoch") == num_at(&s, "ownership_epoch");
         let requests: Vec<&Obj> = mine
             .iter()
-            .filter(|m| str_of(m, "kind") == Some("REVIEW_REQUEST") && seq_of(m) > since)
+            .filter(|m| {
+                str_of(m, "kind") == Some("REVIEW_REQUEST") && seq_of(m) > since && current(m)
+            })
             .collect();
         // A reviewer's decisions at or below its verdict floor no longer
         // stand (spec U-4, U-5).
@@ -220,7 +227,9 @@ impl Mesh {
         if !revise.is_empty() {
             return Ok(task(revise));
         }
-        if agreed == required.len() && !required.is_empty() {
+        // A session paused under the owner's override cannot close (spec T-7).
+        let active = str_of(&s, "status") == Some("active");
+        if active && agreed == required.len() && !required.is_empty() {
             return Ok(OwnerState::Agreed(id));
         }
         Ok(OwnerState::Waiting(id))
@@ -739,6 +748,89 @@ mod tests {
             panic!("a standing STOP must stop the owner before any request")
         };
         assert!(why.contains("halt before you start"), "{why}");
+    }
+
+    /// Turn the fixture's session into a standby-seat session.
+    fn seat_session(root: &Path, change: &[(&str, serde_json::Value)]) {
+        let p = root
+            .join(".pair-programming")
+            .join("sessions")
+            .join(SID)
+            .join("session.v2.json");
+        let mut s: Obj = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        s.insert("requires".into(), json!(["standby-seat"]));
+        for (k, v) in change {
+            s.insert((*k).into(), v.clone());
+        }
+        std::fs::write(p, serde_json::Value::Object(s).to_string()).unwrap();
+    }
+
+    fn at_epoch(mut m: serde_json::Value, epoch: i64) -> serde_json::Value {
+        m["epoch"] = json!(epoch);
+        m
+    }
+
+    #[test]
+    fn a_seat_move_sends_the_owner_back_for_a_fresh_request() {
+        // Bug it prevents: the owner waiting for ever on a request the new
+        // seat holder never receives.
+        let (_d, root) = fixture(true, true);
+        let m = mesh(&root);
+        seat_session(&root, &[]);
+        let request = at_epoch(msg("localpilot", 1, "REVIEW_REQUEST", "r1", None), 2);
+        journal(&root, "localpilot", std::slice::from_ref(&request));
+        assert_eq!(
+            m.owner_state("localpilot").unwrap(),
+            OwnerState::Waiting("localpilot:1".into())
+        );
+        seat_session(&root, &[("ownership_epoch", json!(3))]);
+        assert!(matches!(
+            m.owner_state("localpilot").unwrap(),
+            OwnerState::Implement(_)
+        ));
+    }
+
+    #[test]
+    fn an_owner_under_an_override_may_work_but_not_close() {
+        let (_d, root) = fixture(true, true);
+        let m = mesh(&root);
+        let pauses = json!({"claude": {"at": "A"}});
+        seat_session(&root, &[("status", json!("paused")), ("pauses", pauses)]);
+        assert_eq!(m.owner_state("localpilot").unwrap(), OwnerState::NotOwner);
+        seat_session(
+            &root,
+            &[("pause_override", json!({"pauses": {"claude": "A"}}))],
+        );
+        assert!(matches!(
+            m.owner_state("localpilot").unwrap(),
+            OwnerState::Implement(_)
+        ));
+        journal(
+            &root,
+            "localpilot",
+            &[at_epoch(
+                msg("localpilot", 1, "REVIEW_REQUEST", "r1", None),
+                2,
+            )],
+        );
+        let agree = "AGREE round=1 blocking=0 important=0";
+        journal(
+            &root,
+            "claude",
+            &[at_epoch(
+                msg("claude", 1, "VERDICT", agree, Some("localpilot:1")),
+                2,
+            )],
+        );
+        assert_eq!(
+            m.owner_state("localpilot").unwrap(),
+            OwnerState::Waiting("localpilot:1".into())
+        );
+        seat_session(&root, &[("status", json!("active")), ("pauses", json!({}))]);
+        assert_eq!(
+            m.owner_state("localpilot").unwrap(),
+            OwnerState::Agreed("localpilot:1".into())
+        );
     }
 
     #[test]

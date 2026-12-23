@@ -18,6 +18,7 @@ use std::time::{Duration, SystemTime};
 use localpilot_sandbox::{Lease, LeaseState};
 
 use super::read::num_at;
+use super::seat::standby_on;
 use super::unit::write_denied;
 use super::{sid, str_of, Mesh, Obj};
 use crate::error::MeshError;
@@ -112,7 +113,9 @@ fn authorize(grant: &Grant, role: &str, s: &Obj) -> Result<(), String> {
     if now.unit_id != grant.unit_id {
         return Err("the work unit changed".to_owned());
     }
-    if now.epoch != grant.epoch {
+    // In a standby-seat session the epoch counts seat moves; ownership never
+    // moves, so a reviewer's quota must not take the tree from its owner.
+    if now.epoch != grant.epoch && !standby_on(s) {
         return Err("ownership changed hands".to_owned());
     }
     write_denied(s, role).map_or(Ok(()), Err)
@@ -257,6 +260,20 @@ mod tests {
             lease(dir.path(), "claude").unwrap().current(),
             LeaseState::Owner
         );
+    }
+
+    #[test]
+    fn a_seat_move_keeps_the_owners_lease() {
+        // Bug it prevents: a reviewer running out of quota taking the tree
+        // from the owner in the middle of a turn.
+        let dir = tempfile::tempdir().unwrap();
+        session(dir.path(), "claude");
+        edit(dir.path(), "requires", json!(["standby-seat"]));
+        let l = lease(dir.path(), "claude").unwrap();
+        edit(dir.path(), "ownership_epoch", json!(3));
+        assert_eq!(l.current(), LeaseState::Owner);
+        edit(dir.path(), "owner", json!("localpilot"));
+        assert!(denied(&l), "another owner");
     }
 
     #[test]

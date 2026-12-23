@@ -132,7 +132,7 @@ impl Mesh {
                 str::to_owned,
             );
             for to in participants(s) {
-                if to == sender || !addressed_to(m, &to) {
+                if to == sender || !addressed_to(s, m, &to) {
                     continue;
                 }
                 let Ok(Some(ep)) = self.read_obj(&self.mb.endpoint(sid(s), &to)) else {

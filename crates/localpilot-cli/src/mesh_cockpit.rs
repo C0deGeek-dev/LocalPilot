@@ -130,7 +130,7 @@ mod act {
     use serde_json::Value;
 
     /// The roles offered when no session can be read (resuming one).
-    const ROLES: &[&str] = &["claude", "codex", "localpilot"];
+    const ROLES: &[&str] = &["claude", "codex", "localpilot", "agy"];
 
     /// What a key starts.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1680,6 +1680,11 @@ mod view {
         } else {
             v.required_reviewers.join(", ")
         };
+        let standby = if v.standby.is_empty() {
+            String::new()
+        } else {
+            format!("   standby {}", v.standby.join(", "))
+        };
         let mut lines = vec![
             Line::from(vec![
                 Span::styled(format!("{}  ", clean(&v.session_id)), s.accent),
@@ -1694,6 +1699,7 @@ mod view {
                 Span::styled(clean(&v.owner), s.text),
                 Span::styled("   reviewers ", s.muted),
                 Span::styled(clean(&reviewers), s.text),
+                Span::styled(clean(&standby), s.muted),
                 Span::styled(format!("   delivery {}", clean(&v.delivery)), s.muted),
             ]),
         ];

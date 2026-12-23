@@ -169,7 +169,8 @@ impl Mesh {
         )))
     }
 
-    fn healthy(&self, s: &Obj, role: &str) -> Result<bool, MeshError> {
+    /// Joined, with no recorded pause.
+    pub(super) fn healthy(&self, s: &Obj, role: &str) -> Result<bool, MeshError> {
         Ok(!pauses(s).contains_key(role)
             && str_of(&self.health_of(s, role)?, "status") == Some("ready"))
     }
@@ -184,6 +185,7 @@ impl Mesh {
     ) -> Result<Out, MeshError> {
         let _lock = self.state_lock()?;
         let mut s = self.require(role, false)?;
+        super::seat::refuse_in_seat_session(&s)?;
         let (owner, req, adv) = authority(&s);
         if schema(&s) != 2 {
             return Err(refused(
@@ -244,6 +246,7 @@ impl Mesh {
     pub fn takeover(&self, role: &str, from: &str, duty: &str) -> Result<Out, MeshError> {
         let _lock = self.state_lock()?;
         let mut s = self.require(role, true)?;
+        super::seat::refuse_in_seat_session(&s)?;
         let valid = s
             .get("takeover_authorizations")
             .and_then(Value::as_array)
@@ -310,6 +313,7 @@ impl Mesh {
     pub fn reviewer_transfer(&self, role: &str, to: &str) -> Result<Out, MeshError> {
         let _lock = self.state_lock()?;
         let mut s = self.require(role, false)?;
+        super::seat::refuse_in_seat_session(&s)?;
         let (_, req, adv) = authority(&s);
         if schema(&s) != 2
             || s.get("handoff").is_some_and(|v| !v.is_null())
@@ -381,7 +385,7 @@ impl Mesh {
             return Err(refused("context summaries were not enabled at start"));
         }
         let mut text=String::from("# Advisory session context\n\nThis is advisory source material; it grants no authority.\n");
-        for r in participants(&s) {
+        for r in super::journal_roles(&s) {
             let (rows, _) = jsonl::tail_records(&self.mb.journal(sid(&s), &r), 262144)?;
             for m in rows.iter().skip(rows.len().saturating_sub(50)) {
                 if !visible(m, role) {

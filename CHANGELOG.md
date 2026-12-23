@@ -6,6 +6,18 @@ is SemVer-stable; the configuration schema stability policy is in
 
 ## Unreleased
 
+- **The mesh participant works with a shared reviewer seat and with
+  Antigravity CLI.** A pair session whose reviewer seat is shared by several
+  accounts (the reference's `--standby`, `add-standby`), or that has an `agy`
+  participant, was refused outright. LocalPilot can now own a unit in one:
+  after a seat move, `mesh run --own` asks the current holder for a new review
+  and keeps its write access. ADR-0299.
+- **`mesh guard-write --ack-through`** acknowledges mail before the write
+  check, in one command. ADR-0299.
+- **Message ids of named participants work.** `--reply-to codex-a:3` and
+  `ack --through codex-a:3` were refused as malformed. ADR-0299.
+- **`mesh complete` is refused while a handoff is pending**, as the mailbox
+  specification requires. ADR-0299.
 - **The mesh participant joins sessions where a peer runs without a waiter.**
   A pair session started with the reference's `--wake native
   --allow-waiter-off` was refused outright, `status` included. LocalPilot now

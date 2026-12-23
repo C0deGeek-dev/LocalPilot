@@ -53,6 +53,8 @@ pub struct SessionView {
     pub owner: String,
     pub required_reviewers: Vec<String>,
     pub advisers: Vec<String>,
+    /// Who stands by for the one reviewer seat, in pool order.
+    pub standby: Vec<String>,
     pub unit_id: Option<String>,
     pub work_unit: Option<String>,
     pub ownership_epoch: i64,
@@ -235,6 +237,7 @@ impl Mesh {
             owner,
             required_reviewers: required,
             advisers,
+            standby: super::seat::standbys(s),
             unit_id: str_of(s, "unit_id").map(str::to_owned),
             work_unit: str_of(s, "work_unit").map(str::to_owned),
             ownership_epoch: s

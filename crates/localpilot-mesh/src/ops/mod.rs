@@ -19,6 +19,7 @@ pub mod push;
 mod read;
 mod render;
 pub mod review;
+mod seat;
 mod signoff;
 pub mod snapshot;
 mod unit;
@@ -273,7 +274,7 @@ impl Mesh {
         let Some((role, seq)) = parse_msg_id(msg_id) else {
             return Ok(None);
         };
-        if !participants(s).iter().any(|p| p == role) {
+        if !journal_roles(s).iter().any(|p| p == role) {
             return Ok(None);
         }
         let p = self.mb.journal(sid(s), role);
@@ -371,6 +372,18 @@ pub(crate) fn participants(s: &Obj) -> Vec<String> {
         .collect()
 }
 
+/// Everyone whose journal belongs to the session's record: the participants,
+/// then each standby that was removed (spec T-8).
+pub(crate) fn journal_roles(s: &Obj) -> Vec<String> {
+    let mut roles = participants(s);
+    for r in strings(s.get("former_participants")) {
+        if !roles.contains(&r) {
+            roles.push(r);
+        }
+    }
+    roles
+}
+
 pub(crate) fn others(s: &Obj, role: &str) -> Vec<String> {
     participants(s).into_iter().filter(|p| p != role).collect()
 }
@@ -398,11 +411,12 @@ pub(crate) fn authority(s: &Obj) -> (String, Vec<String>, Vec<String>) {
     let owner = str_of(s, "owner").unwrap_or_default().to_owned();
     let rec = s.get("authority").and_then(Value::as_object);
     let advisers = strings(rec.and_then(|r| r.get("advisers")));
+    let standby = seat::standbys(s);
     let required = match rec.and_then(|r| r.get("required_reviewers")) {
         Some(v) if !v.is_null() => strings(Some(v)),
         _ => participants(s)
             .into_iter()
-            .filter(|p| *p != owner && !advisers.contains(p))
+            .filter(|p| *p != owner && !advisers.contains(p) && !standby.contains(p))
             .collect(),
     };
     (owner, required, advisers)
@@ -512,7 +526,11 @@ pub(crate) fn visible(m: &Obj, role: &str) -> bool {
 
 fn parse_msg_id(id: &str) -> Option<(&str, i64)> {
     let (role, seq) = id.split_once(':')?;
-    if role.is_empty() || !role.bytes().all(|b| b.is_ascii_lowercase()) {
+    if !role.starts_with(|c: char| c.is_ascii_lowercase())
+        || !role
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
         return None;
     }
     if seq.starts_with('0') || !seq.bytes().all(|b| b.is_ascii_digit()) {
@@ -551,11 +569,13 @@ mod tests {
     #[test]
     fn msg_ids_are_role_colon_positive_seq() {
         assert_eq!(parse_msg_id("claude:12"), Some(("claude", 12)));
+        assert_eq!(parse_msg_id("codex-a1:3"), Some(("codex-a1", 3)));
         for bad in [
             "claude:0",
             "claude:07",
             "Claude:1",
             ":1",
+            "-codex:1",
             "claude:",
             "claude:x",
             "claude",

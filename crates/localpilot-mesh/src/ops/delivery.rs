@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::read::num_at;
+use super::seat::{seat_gate, Gate};
 use super::{participants, sid, str_of, strings, Mesh, Obj, Out};
 use crate::error::MeshError;
 use crate::fsio;
@@ -88,16 +89,18 @@ fn token_problem(ep: &Obj, tok: &str) -> Option<&'static str> {
     (!same).then_some("bad_token")
 }
 
-/// Whether `role` is a recipient of `m`.
-pub(super) fn addressed_to(m: &Obj, role: &str) -> bool {
+/// Whether `role` is a recipient of `m`: named or broadcast to, and, for a
+/// member of a seat pool, only mail the seat gate delivers (spec T-6).
+pub(super) fn addressed_to(s: &Obj, m: &Obj, role: &str) -> bool {
     if str_of(m, "role") == Some(role) {
         return false;
     }
     if !m.contains_key("to") {
         return true;
     }
-    strings(m.get("to")).iter().any(|r| r == role)
-        || m.get("broadcast").and_then(Value::as_bool).unwrap_or(false)
+    (strings(m.get("to")).iter().any(|r| r == role)
+        || m.get("broadcast").and_then(Value::as_bool).unwrap_or(false))
+        && seat_gate(s, m, role) == Gate::Deliver
 }
 
 /// What `endpoint` was asked to do.
@@ -365,7 +368,7 @@ impl Mesh {
                     &format!("no message {msg_id} in this session"),
                 ));
             };
-            if !addressed_to(&m, role) {
+            if !addressed_to(&s, &m, role) {
                 return Ok(refuse(
                     "not_addressed",
                     &format!("{msg_id} is not addressed to {role}"),
@@ -415,7 +418,7 @@ impl Mesh {
                 &format!("no message {msg_id} in this session"),
             ));
         };
-        if !participants(&s).iter().any(|p| p == to) || !addressed_to(&m, to) {
+        if !participants(&s).iter().any(|p| p == to) || !addressed_to(&s, &m, to) {
             return Ok(refuse(
                 "not_addressed",
                 &format!("{msg_id} is not addressed to {to}"),
@@ -453,10 +456,11 @@ mod tests {
     #[test]
     fn a_historic_message_is_addressed_to_everyone_but_its_author() {
         let m: Obj = serde_json::from_value(json!({"role": "claude"})).unwrap();
-        assert!(addressed_to(&m, "codex"));
-        assert!(!addressed_to(&m, "claude"));
+        let s = Obj::new();
+        assert!(addressed_to(&s, &m, "codex"));
+        assert!(!addressed_to(&s, &m, "claude"));
         let d: Obj = serde_json::from_value(json!({"role": "claude", "to": ["codex"]})).unwrap();
-        assert!(!addressed_to(&d, "localpilot"));
+        assert!(!addressed_to(&s, &d, "localpilot"));
     }
 
     fn registered_endpoint() -> (tempfile::TempDir, Mesh, std::path::PathBuf, String) {

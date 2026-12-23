@@ -215,6 +215,9 @@ impl Mesh {
         if !expects_reply {
             return Ok(ack("no reply owed"));
         }
+        if super::seat::standbys(s).contains(&from) {
+            return Ok(ack("its author is on standby and receives no mail"));
+        }
         if kind == "HANDOFF_OFFER" && owns {
             return Ok(Step::Accept { msg_id });
         }
@@ -258,6 +261,15 @@ impl Mesh {
             participants: super::participants(&s),
             delivery: super::delivery(&s).to_owned(),
         }))
+    }
+
+    /// Everyone `role` may address in the active session, as `--to` takes them:
+    /// a standby receives no mail and is left out.
+    ///
+    /// # Errors
+    /// A refusal from [`Mesh::require`].
+    pub fn reachable(&self, role: &str) -> Result<String, MeshError> {
+        Ok(super::seat::recipients(&self.require(role, true)?, role).join(","))
     }
 
     /// The active session's id, if the participant engine can run in it as
@@ -972,6 +984,22 @@ mod tests {
     fn one(steps: Vec<Step>) -> Step {
         assert_eq!(steps.len(), 1, "{steps:?}");
         steps.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn a_question_from_a_role_now_on_standby_is_only_acknowledged() {
+        let (_d, root) = fixture();
+        let ask = mail(message("codex", 1, "QUESTION", "why?", true));
+        let mut s = session_record();
+        s["participants"] = json!(["claude", "localpilot", "codex"]);
+        s["requires"] = json!(["standby-seat"]);
+        s["authority"] =
+            json!({"required_reviewers": ["localpilot"], "advisers": [], "standby": ["codex"]});
+        write_session(&root, &s);
+        assert!(matches!(
+            one(mesh(&root).plan("localpilot", &ask).unwrap()),
+            Step::Ack { .. }
+        ));
     }
 
     #[test]

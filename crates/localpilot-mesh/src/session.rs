@@ -55,6 +55,14 @@ pub fn check_protocol(record: &Map<String, Value>, what: &str) -> Result<(), Mes
     Ok(())
 }
 
+/// Whether `record` names `feature` in `requires`.
+pub(crate) fn requires(record: &Map<String, Value>, feature: &str) -> bool {
+    record
+        .get("requires")
+        .and_then(Value::as_array)
+        .is_some_and(|l| l.iter().any(|f| f.as_str() == Some(feature)))
+}
+
 /// The sign-off policies a session record may name (spec M-6a).
 pub const SIGNOFFS: &[&str] = &["strict", "legacy"];
 
@@ -83,10 +91,7 @@ pub fn check_session(
             )));
         }
     }
-    let required = record
-        .get("requires")
-        .and_then(Value::as_array)
-        .is_some_and(|l| l.iter().any(|f| f.as_str() == Some("strict-signoff")));
+    let required = requires(record, "strict-signoff");
     let schema = record.get("schema").and_then(Value::as_u64).unwrap_or(1);
     check_participants(record, what, schema)?;
     if (strict || required) && !(strict && required && envelope == 2 && schema == 2) {
@@ -101,7 +106,7 @@ pub fn check_session(
 }
 
 /// The hosts a participant name starts with (spec §1).
-pub const HOSTS: &[&str] = &["claude", "codex", "localpilot"];
+pub const HOSTS: &[&str] = &["claude", "codex", "localpilot", "agy"];
 
 /// Whether `name` is a participant name: a host, optionally followed by `-`
 /// and 1-32 lowercase ASCII letters or digits naming an instance (spec §1).
@@ -133,14 +138,10 @@ pub fn host_of(name: &str) -> &str {
 ///
 /// In a session that requires `native-waiter-off` a participant may run no
 /// waiter and then reads mail only when its host is woken. A Claude Code or
-/// Codex sender owes that wake; a `localpilot` sender owes none.
+/// Codex sender owes that wake; any other host has no native route.
 #[must_use]
 pub fn native_wake_owed(record: &Map<String, Value>, role: &str) -> bool {
-    host_of(role) != "localpilot"
-        && record
-            .get("requires")
-            .and_then(Value::as_array)
-            .is_some_and(|l| l.iter().any(|f| f.as_str() == Some("native-waiter-off")))
+    matches!(host_of(role), "claude" | "codex") && requires(record, "native-waiter-off")
 }
 
 /// Refuse a record whose participants are not participant names, or that
@@ -163,14 +164,7 @@ fn check_participants(
         };
         instance |= !HOSTS.contains(&name);
     }
-    let declared = record
-        .get("requires")
-        .and_then(Value::as_array)
-        .is_some_and(|l| {
-            l.iter()
-                .any(|f| f.as_str() == Some("participant-instances"))
-        });
-    if instance && !(declared && schema == 2) {
+    if instance && !(requires(record, "participant-instances") && schema == 2) {
         return Err(MeshError::Unsupported(format!(
             "{what} names a participant instance but is not a schema-2 session requiring participant-instances; nothing was changed"
         )));
@@ -184,10 +178,7 @@ fn check_participants(
 #[must_use]
 pub fn is_strict(record: &Map<String, Value>) -> bool {
     record.get("signoff").and_then(Value::as_str) == Some("strict")
-        || record
-            .get("requires")
-            .and_then(Value::as_array)
-            .is_some_and(|l| l.iter().any(|f| f.as_str() == Some("strict-signoff")))
+        || requires(record, "strict-signoff")
 }
 
 /// The pointer to the active session, or `None` when the slot is free.
@@ -571,6 +562,8 @@ mod tests {
             "localpilot",
             "codex-sol",
             "claude-a1",
+            "agy",
+            "agy-b",
             &format!("codex-{}", "a".repeat(32)),
         ] {
             assert!(is_participant_name(ok), "{ok}");

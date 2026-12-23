@@ -37,9 +37,7 @@ const WITHDRAWN: &str = "REVIEW_WITHDRAWN ";
 
 /// Whether session `s` requires review snapshots.
 pub(crate) fn snapshot_on(s: &Obj) -> bool {
-    s.get("requires")
-        .and_then(Value::as_array)
-        .is_some_and(|l| l.iter().any(|f| f.as_str() == Some(FEATURE)))
+    crate::session::requires(s, FEATURE)
 }
 
 /// The session's current review, if one is published.

@@ -50,14 +50,20 @@ pub(crate) fn authority_line(
     owner: &str,
     required: &[String],
     advisers: &[String],
+    standby: &[String],
     label: Option<&str>,
 ) -> String {
     let unit = label
         .filter(|l| !l.is_empty())
         .map(|l| format!(" unit={l}"))
         .unwrap_or_default();
+    let standby = if standby.is_empty() {
+        String::new()
+    } else {
+        format!(" standby={}", standby.join(","))
+    };
     format!(
-        "AUTHORITY{unit} owner={owner} required={} advisers={}",
+        "AUTHORITY{unit} owner={owner} required={} advisers={}{standby}",
         list_or_dash(required),
         list_or_dash(advisers)
     )

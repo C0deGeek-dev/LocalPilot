@@ -2,6 +2,48 @@
 
 This file starts the decision log. Add new records at the top.
 
+## ADR-0299: The Native Mesh Participant Works With A Reviewer Seat Pool And Antigravity CLI Participants
+
+**Status:** accepted · **Date:** 2026-12-23. Builds on ADR-0293 and amends the
+consequences of ADR-0298.
+
+**Context.** The mailbox specification lets several Codex or Antigravity CLI
+accounts share one reviewer seat, which quota moves between them (features
+`standby-seat`, `standby-pool` and `standby-change`, protocol 1.6 to 1.8), and
+adds `agy` as a participant host (`host-agy`). The native participant refused
+every session that required one of them, so LocalPilot could not own a unit
+whose reviewers share a seat. Two assumptions in the native owner did not hold
+there: a review request stays answerable until it is answered, and a new
+ownership epoch means that ownership changed. Message ids of named instances
+(`codex-a:3`) were also refused, because the id parser accepted letters only.
+
+**Decision.**
+1. **The four features and the `agy` host are accepted.** The seat rules live
+   in one module: which mail a pool member is given, and what a pause, a
+   recovery or a join does to the seat.
+2. **Mail is gated by the epoch it was addressed under.** A standby's mail is
+   held unread, and mail from before a member's current stint is passed over.
+   Every reader of the journals uses the same gate: delivery, acknowledgement,
+   push and unread heads.
+3. **A seat move ends open review requests, not the owner's write access.** The
+   owner loop counts only requests of the current epoch, so it asks the new
+   holder instead of waiting on the old one. The write lease does not compare
+   epochs in a seat session, where ownership cannot move.
+4. **A post planned before a seat move is stale, not an error.** The
+   participant loop skips it and reads the mailbox again.
+5. **An owner under the recorded override may write but never closes.** The
+   override counts only for exactly the pauses it was recorded for.
+6. **The commands that observe quota, record the override or change the pool
+   stay with the reference.** They act for a provider's quota reader or on the
+   user's word; the participant honours what they record.
+7. **`guard-write` takes `--ack-through`**, applied under the state lock before
+   the check.
+
+**Consequences.** `handoff-offer`, the quota takeover operations and
+`next-unit --advisers` are refused in a seat session, as the specification
+requires. `complete` is refused while a handoff is pending. An older LocalPilot
+build still refuses these sessions by name.
+
 ## ADR-0298: The Native Mesh Participant Reads Sessions That Allow A Waiter To Be Off
 
 **Status:** accepted · **Date:** 2026-12-22. Builds on ADR-0293.

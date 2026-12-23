@@ -6,9 +6,11 @@ use serde_json::{json, Value};
 
 use super::post::PostArgs;
 use super::render::{absent_line, authority_line, companion_line, pause_line, unit_label};
+use super::seat::{override_applies, standbys};
 use super::{
-    authority, clear_pause, delivery, participants, pauses, refused, schema, seq_of, set_pause,
-    sid, status as status_of, str_of, strings, waiting_map, Mesh, Obj, Out, CAPS, HEALTH,
+    authority, clear_pause, delivery, journal_roles, participants, pauses, refused, schema, seq_of,
+    set_pause, sid, status as status_of, str_of, strings, waiting_map, Mesh, Obj, Out, CAPS,
+    HEALTH,
 };
 use crate::error::MeshError;
 use crate::jsonl;
@@ -89,7 +91,7 @@ impl Mesh {
 
     /// One join attempt; `None` when the session changed under it.
     fn join_once(&self, role: &str) -> Result<Option<Out>, MeshError> {
-        let (s, was) = {
+        let (s, was, seat) = {
             let _g = self.state_lock()?;
             let Some(mut s) = self.active()? else {
                 return Ok(None);
@@ -106,8 +108,10 @@ impl Mesh {
             }
             super::native_wake_served(&s, role)?;
             let was = str_of(&self.health_of(&s, role)?, "status").map(str::to_owned);
+            let mut seat = None;
             if pauses(&s).contains_key(role) {
                 clear_pause(&mut s, role);
+                seat = self.seat_after_recovery(&mut s, role)?;
                 s.insert("updated_at".into(), json!(utc_now()));
                 self.save(&s)?;
             }
@@ -131,9 +135,21 @@ impl Mesh {
                 self.save(&s)?;
             }
             self.set_health(&s, role, "ready", None, None)?;
-            (s, was)
+            if seat.is_none() {
+                seat = self.seat_claim(&mut s, role)?;
+                if seat.is_some() {
+                    s.insert("updated_at".into(), json!(utc_now()));
+                    self.save(&s)?;
+                }
+            }
+            (s, was, seat)
         };
-        if str_of(&s, "driver") != Some(role) && was.as_deref() != Some("ready") {
+        let stderr = match &seat {
+            Some(change) => self.post_seat_notice(&s, role, change)?,
+            None => String::new(),
+        };
+        let standby = standbys(&s).iter().any(|r| r == role);
+        if str_of(&s, "driver") != Some(role) && was.as_deref() != Some("ready") && !standby {
             let hello = PostArgs {
                 kind: "HELLO".into(),
                 body: "joined; navigator ready".into(),
@@ -166,6 +182,16 @@ impl Mesh {
                 peers.join(",")
             )
         };
+        if let Some(change) = &seat {
+            o.push_str(&change.line);
+            o.push('\n');
+        }
+        if standby {
+            o.push_str(&format!(
+                "STANDBY role={role} seat={}: you receive no mail and need no waiter until you hold the reviewer seat\n",
+                authority(&s).1.join(",")
+            ));
+        }
         o.push_str(&self.anchor_line());
         o.push('\n');
         // Before the task: the boundary is part of what the joiner is told.
@@ -185,7 +211,10 @@ impl Mesh {
             "TASK:\n{}\n",
             str_of(&s, "task").unwrap_or_default()
         ));
-        Ok(Some(Out::ok(o)))
+        Ok(Some(Out {
+            stderr,
+            ..Out::ok(o)
+        }))
     }
 
     /// `health`: record this role's own health. Recovery is demonstrated by
@@ -211,29 +240,37 @@ impl Mesh {
                 ))
             })?),
         };
-        {
+        let (s, seat) = {
             let _g = self.state_lock()?;
             let mut s = self.require(role, true)?;
+            let mut seat = None;
             if status == "ready" && pauses(&s).contains_key(role) {
                 return Err(refused(format!(
                     "{role} owns the recorded pause; it clears when that terminal runs `join`, or posts. It cannot be declared ready from here."
                 )));
             }
             if status == "rate_limited" {
+                let first = !pauses(&s).contains_key(role);
                 let rec = json!({"role": role, "reason": reason.unwrap_or("rate_limit"),
                                  "resume_at": resume, "at": utc_now()});
                 set_pause(&mut s, role, rec);
+                seat = self.seat_after_pause(&mut s, role, first)?;
             }
             s.insert("updated_at".into(), json!(utc_now()));
             self.save(&s)?;
             self.set_health(&s, role, status, reason, resume.as_deref())?;
-        }
+            (s, seat)
+        };
         let tail = resume
             .map(|r| format!(" resume_at={r}"))
             .unwrap_or_default();
-        Ok(Out::ok(format!(
-            "HEALTH role={role} status={status}{tail}\n"
-        )))
+        let mut out = Out::ok(format!("HEALTH role={role} status={status}{tail}\n"));
+        if let Some(change) = &seat {
+            out.stdout.push_str(&change.line);
+            out.stdout.push('\n');
+            out.stderr = self.post_seat_notice(&s, role, change)?;
+        }
+        Ok(out)
     }
 
     /// `status`: the session, its authority, health, delivery and waits.
@@ -300,9 +337,24 @@ impl Mesh {
         let parts = participants(&s);
         if parts.len() > 2 {
             let (owner, req, adv) = authority(&s);
-            line(authority_line(&owner, &req, &adv, None));
+            line(authority_line(&owner, &req, &adv, &standbys(&s), None));
             for (r, pz) in pauses(&s) {
                 line(pause_line(&s, &r, pz.as_object().unwrap_or(&Obj::new())));
+            }
+            if override_applies(&s) {
+                let o = s
+                    .get("pause_override")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                let text = |k: &str| str_of(&o, k).unwrap_or("None");
+                line(format!(
+                    "PAUSE_OVERRIDE owner={} actor={} at={} reason={}",
+                    text("role"),
+                    text("actor"),
+                    text("at"),
+                    text("reason")
+                ));
             }
         }
         for r in &parts {
@@ -493,7 +545,7 @@ impl Mesh {
         };
         let parts = participants(&s);
         let mut all = Vec::new();
-        for r in &parts {
+        for r in &journal_roles(&s) {
             all.extend(jsonl::records(&self.mb.journal(sid(&s), r))?);
         }
         let mut o = String::new();
@@ -504,6 +556,7 @@ impl Mesh {
                         str_of(&u, "owner").unwrap_or("None"),
                         &strings(a.get("required_reviewers")),
                         &strings(a.get("advisers")),
+                        &[],
                         Some(&unit_label(str_of(&u, "work_unit"), str_of(&u, "unit_id"))),
                     ));
                     o.push('\n');
@@ -511,7 +564,13 @@ impl Mesh {
             }
             let (owner, req, adv) = authority(&s);
             let label = unit_label(str_of(&s, "work_unit"), str_of(&s, "unit_id"));
-            o.push_str(&authority_line(&owner, &req, &adv, Some(&label)));
+            o.push_str(&authority_line(
+                &owner,
+                &req,
+                &adv,
+                &standbys(&s),
+                Some(&label),
+            ));
             o.push_str("\n\n");
         }
         all.sort_by(|a, b| {
