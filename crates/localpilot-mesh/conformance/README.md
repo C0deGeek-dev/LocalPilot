@@ -236,12 +236,16 @@ python run.py --participant codex=<command> --participant localpilot=<command>
   from the selection rule and checked in, so a change to it is reviewed. A
   mandatory fixture that is skipped or not run fails the run
   (`MANDATORY_NOT_RUN <id>`).
+- The commands that change a standby-seat session (`quota-observe`,
+  `override-pause`, `add-standby`, `remove-standby`) run on the reference for
+  every role: a participant must honour what they record, and need not offer
+  them.
 - A fixture that turns on an optional session feature at `start` (listed in
-  the runner's `OPTIONAL_FEATURE_FLAGS`, empty today) is not selected (`uses
+  the runner's `OPTIONAL_FEATURE_FLAGS`) is not selected (`uses
   the optional feature ...`): a participant that does not implement the
   feature refuses such a session by design. It becomes mandatory once the
-  participant claims the feature. `--review-snapshot` did so: its fixtures are
-  mandatory, two of them with LocalPilot as the unit's owner.
+  participant claims the feature. `--review-snapshot` and `--standby` did so: two
+  mandatory fixtures of each have LocalPilot as the unit's owner.
 - A fixture `start` that names neither `--review-snapshot` nor
   `--no-review-snapshot` means a session without review snapshots. The
   reference would turn them on by itself for some participant sets, so the

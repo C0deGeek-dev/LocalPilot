@@ -38,6 +38,10 @@ ownership epoch means that ownership changed. Message ids of named instances
    user's word; the participant honours what they record.
 7. **`guard-write` takes `--ack-through`**, applied under the state lock before
    the check.
+8. **The vendored suite covers it.** Seat-pool fixtures are mandatory for the
+   `codex` and `localpilot` roles, two of them with LocalPilot owning the unit.
+   A further test plays the named accounts of a pool, which the mandatory list
+   does not.
 
 **Consequences.** `handoff-offer`, the quota takeover operations and
 `next-unit --advisers` are refused in a seat session, as the specification

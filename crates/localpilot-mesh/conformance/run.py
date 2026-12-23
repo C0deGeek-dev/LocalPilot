@@ -60,6 +60,10 @@ PARTICIPANT_OPS = frozenset({"join", "post", "watch", "peek", "ack", "status", "
                              "next-unit", "complete", "guard-write", "endpoint", "accept", "record-push",
                              "usage", "takeover-authorize", "takeover", "reviewer-transfer",
                              "review-withdraw"})
+# Commands that change a standby-seat session for the provider or on the
+# user's word (spec T-6..T-8). In participant mode they run on the reference
+# for every role: a participant reads what they record, and need not write it.
+SEAT_OPS = frozenset({"quota-observe", "override-pause", "add-standby", "remove-standby"})
 MANDATORY_FILE = HERE / "participant.json"
 # Environment a step may set, from a value an earlier step printed. Nothing
 # else: in particular never PAIR_REPO.
@@ -791,6 +795,8 @@ def argv_for(impls: dict, root: Path, cmd: list) -> list:
     check_argv(cmd)
     cmd = baseline_start(impls, cmd)
     role = cmd[cmd.index("--role") + 1] if "--role" in cmd else OBSERVER
+    if OBSERVER in impls and cmd[0] in SEAT_OPS:
+        return [*impls["*"], "--repo", str(root), *cmd]
     if role == OBSERVER and cmd[0] not in PARTICIPANT_OPS:
         # A full-profile command that takes no role (replay, orphans) belongs
         # to the reference, as `start` does; it reads what the participant
@@ -888,10 +894,10 @@ def fixture_roles(fx: dict) -> set:
 
 # start flags that turn on a session feature a native participant need not
 # implement yet (the session then requires it, and such a participant refuses).
-# review-snapshot joined the participant profile once LocalPilot's native
-# participant implemented it. Native wake (`--wake`) is host-specific and
-# optional for a participant, and so is the standby seat (`--standby`).
-OPTIONAL_FEATURE_FLAGS: frozenset = frozenset({"--wake", "--host-name", "--standby"})
+# review-snapshot and the standby seat joined the participant profile once
+# LocalPilot's native participant implemented them. Native wake (`--wake`) is
+# host-specific and optional for a participant.
+OPTIONAL_FEATURE_FLAGS: frozenset = frozenset({"--wake", "--host-name"})
 
 
 def participant_selection(fx: dict, native: list) -> tuple:
@@ -912,7 +918,7 @@ def participant_selection(fx: dict, native: list) -> tuple:
             role = cmd[cmd.index("--role") + 1] if "--role" in cmd else OBSERVER
             # An observer step running a full-profile command goes to the
             # reference (argv_for), so only a native role's own step counts.
-            if role in roles and cmd[0] not in PARTICIPANT_OPS:
+            if role in roles and cmd[0] not in PARTICIPANT_OPS | SEAT_OPS:
                 return None, f"{role} runs {cmd[0]!r}"
     return roles, None
 

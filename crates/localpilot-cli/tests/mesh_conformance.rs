@@ -177,17 +177,44 @@ fn shard_8_of_8() {
     run_shard(7);
 }
 
+/// Fixtures of a seat pool in which no pool account runs participant
+/// operations only: one starts the session, or turns on native wake.
+const NOT_FOR_POOL_ACCOUNTS: [&str; 2] = [
+    "standby-pool-start-refusals",
+    "standby-start-refusals-and-no-mail",
+];
+
+/// The accounts that share a reviewer seat are named instances and `agy`,
+/// which the mandatory list, written for `codex` and `localpilot`, does not
+/// play.
+#[test]
+fn the_accounts_of_a_seat_pool_pass_natively() {
+    let listed = mandatory();
+    let ids: Vec<String> = on_disk()
+        .into_iter()
+        .filter(|id| id.contains("standby") || id.contains("agy"))
+        .filter(|id| !listed.contains(id) && !NOT_FOR_POOL_ACCOUNTS.contains(&id.as_str()))
+        .collect();
+    run_fixtures(&["codex-a", "codex-b", "agy"], &ids);
+}
+
 /// Run every mandatory fixture whose position is `shard` modulo [`SHARDS`].
 fn run_shard(shard: usize) {
-    let Some(py) = python_or_skip("the mesh conformance suite") else {
-        return;
-    };
     let ids: Vec<String> = mandatory()
         .into_iter()
         .enumerate()
         .filter(|(i, _)| i % SHARDS == shard)
         .map(|(_, id)| id)
         .collect();
+    run_fixtures(&["codex", "localpilot"], &ids);
+}
+
+/// Run `ids` with `localpilot mesh` playing `roles`; each must be selected and
+/// pass.
+fn run_fixtures(roles: &[&str], ids: &[String]) {
+    let Some(py) = python_or_skip("the mesh conformance suite") else {
+        return;
+    };
     let fixtures: Vec<String> = ids
         .iter()
         .map(|id| {
@@ -209,10 +236,11 @@ fn run_shard(shard: usize) {
     let out = tool(&py, "run.py")
         .arg("--reference")
         .arg(&recorder)
-        .arg("--participant")
-        .arg(format!("codex={native}"))
-        .arg("--participant")
-        .arg(format!("localpilot={native}"))
+        .args(
+            roles
+                .iter()
+                .flat_map(|role| ["--participant".to_owned(), format!("{role}={native}")]),
+        )
         .env("LOCALPILOT_CONFORMANCE_FAILURES", failures_dir.path())
         .env(
             "LOCALPILOT_CONFORMANCE_REFERENCE",
@@ -244,11 +272,11 @@ fn run_shard(shard: usize) {
     // The expected count comes from the vendored mandatory list, not from the
     // runner's own report, so a runner that selects fewer fixtures fails here.
     let n = ids.len();
-    assert!(n > 0, "shard {shard} is empty");
+    assert!(n > 0, "no fixture to run");
     assert_eq!(
         summary,
         format!("SELECTED {n} / TOTAL {n} / SKIPPED 0 / FAILED 0"),
-        "every mandatory fixture in shard {shard} must run and pass"
+        "every fixture must run and pass"
     );
     assert!(
         !stdout.contains("MANDATORY_NOT_RUN"),

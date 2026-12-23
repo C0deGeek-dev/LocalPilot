@@ -1371,7 +1371,7 @@ mod tests {
         let odd = plans
             .join("records")
             .join(std::ffi::OsStr::from_bytes(b"a\xff.md"));
-        let out = mesh.guard_write("claude", Some(&odd)).unwrap();
+        let out = mesh.guard_write("claude", Some(&odd), None).unwrap();
         assert_eq!(out.code, 4, "{}", out.stderr);
         assert!(
             out.stderr.contains("outside-companion-scope"),
@@ -1385,7 +1385,7 @@ mod tests {
                     "mkey": "c0", "write": ["records/a?.md"], "why": "records"}]),
         );
         assert_eq!(
-            mesh.guard_write("claude", Some(&odd)).unwrap().code,
+            mesh.guard_write("claude", Some(&odd), None).unwrap().code,
             0,
             "a wildcard admits it"
         );
