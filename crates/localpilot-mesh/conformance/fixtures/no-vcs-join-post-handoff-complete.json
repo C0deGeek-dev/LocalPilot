@@ -1379,8 +1379,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -1647,8 +1649,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -1761,6 +1765,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 looks right",
       "owner": "codex",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "codex"
@@ -1857,6 +1862,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 looks right",
      "owner": "codex",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "codex"
@@ -1942,8 +1948,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -2057,6 +2065,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 looks right",
       "owner": "codex",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "codex"
@@ -2153,6 +2162,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 looks right",
      "owner": "codex",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "codex"
@@ -2238,8 +2248,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -2337,6 +2349,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 looks right",
       "owner": "codex",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "codex"
@@ -2433,6 +2446,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 looks right",
      "owner": "codex",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "codex"
@@ -2518,8 +2532,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -2615,6 +2631,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 looks right",
       "owner": "codex",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "codex"
@@ -2711,6 +2728,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 looks right",
      "owner": "codex",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "codex"
@@ -2796,8 +2814,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "codex": 2
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -2887,6 +2907,7 @@
     "expect_reply": false,
     "body": "AGREE round=1 looks right",
     "owner": "codex",
+    "review_epoch": 1,
     "msg_id": "claude:2",
     "to": [
      "codex"
@@ -2983,6 +3004,7 @@
    "expect_reply": false,
    "body": "AGREE round=1 looks right",
    "owner": "codex",
+   "review_epoch": 1,
    "msg_id": "claude:2",
    "to": [
     "codex"
@@ -3068,8 +3090,10 @@
    },
    "pauses": {},
    "verdict_floor": {
-    "claude": 1
-   }
+    "claude": 1,
+    "codex": 2
+   },
+   "review_epoch": 1
   },
   "vcs.json": {
    "vcs": "none",
@@ -3077,8 +3101,8 @@
   }
  },
  "provenance": {
-  "build": "825a1d909cfd+dirty:pair.py",
-  "sha12": "32822b62b1b2",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

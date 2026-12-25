@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse, contextlib, csv, errno, functools, hashlib, hmac, io, json, os, re, secrets, signal, socket, stat, string, subprocess, sys, tempfile, threading, time, uuid
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+try: import fcntl
+except ImportError: fcntl=None
 
 # Mailbox content is UTF-8 on disk, but Python encodes stdout with the locale
 # codepage when it is a pipe rather than a console — cp1252 on a default Windows
@@ -200,6 +202,22 @@ def journal_head(mb,s,role):
     crash between the append and the `latest` write leaves it so (M-7)."""
     last=readj(mb.latest(s,role)); p=mb.journal(s,role); head=journal_records(p)[-1:] if p.exists() else []
     return max([int(last.get("seq",0)) if last else 0]+[int(x.get("seq",0)) for x in head])
+
+def invalidate(mb,s):
+    """Void review standing. Every participant's verdict floor becomes the head
+    of its journal, which `latest` trails after a crash (M-7). A schema-2
+    session also advances its review epoch: a verdict is appended outside the
+    state lock, so one written against the session as it was before this call
+    can still land above the floor, and only its stamp tells it apart."""
+    s["verdict_floor"]={r:journal_head(mb,s,r) for r in participants(s)}
+    if schema(s)==2: s["review_epoch"]=review_epoch(s)+1
+
+def review_epoch(s): return int(s.get("review_epoch",0))
+
+def other_epoch(s,m,epoch=None):
+    """Whether message m was written under another review epoch than `epoch`
+    (the session's, by default). A message without the stamp is not judged."""
+    return "review_epoch" in m and m["review_epoch"]!=(review_epoch(s) if epoch is None else epoch)
 
 def journal_invalid(p):
     """The line numbers of the invalid lines, so damage is reported rather than
@@ -1335,6 +1353,9 @@ def vcs_lines(repo,s,count=None):
             "  there is no history, so the review set is a manifest delta against the unit base",
             "  ignore: "+(", ".join(pats) if pats else f"(none; add {PAIRIGNORE} to exclude paths)")]
 
+# State and role locks this process holds, by path.
+HELD=set()
+
 class Gone(SystemExit):
     """A `Lock(make=False)` whose directory is gone: the session, or the whole
     mailbox, that it guards was purged. Its exit text is SESSION_CLOSED."""
@@ -1347,12 +1368,57 @@ class Lock:
     its lock rebuilt what the purge removed: the session directory, for a role
     lock, or the mailbox itself, for the state lock."""
     def __init__(self,p,wait=10,make=True): self.p=p; self.fd=None; self.wait=wait; self.make=make
+    def _own(self,fd):
+        """Whether the lock path still names the file open as `fd`."""
+        try: return os.path.samestat(os.fstat(fd),os.stat(self.p))
+        except FileNotFoundError: return False
+    def _reap(self):
+        """Remove the lock file if it is orphaned (L-5): True when removed.
+
+        Age alone never decides. On POSIX the holder keeps an flock on the
+        file, which the kernel drops when the process dies; a reaper that is
+        refused the flock has met a live holder. Once granted, the age and the
+        path are read again under it: the file may be a successor's, created
+        since the deadline, or already replaced by another reaper. On Windows
+        the holder's open handle refuses the delete itself."""
+        if fcntl is None:
+            if time.time()-self.p.stat().st_mtime<=60: return False
+            try: self.p.unlink(); return True
+            except PermissionError: return False
+        # A lock file that cannot be opened cannot be shown to be orphaned.
+        try: fd=os.open(self.p,os.O_RDWR)
+        except PermissionError: return False
+        try:
+            try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError: return False
+            if time.time()-os.fstat(fd).st_mtime<=60 or not self._own(fd): return False
+            self.p.unlink(); return True
+        finally: os.close(fd)
     def __enter__(self):
         end=time.monotonic()+self.wait; reaped=False
         if self.make: self.p.parent.mkdir(parents=True,exist_ok=True)
         while True:
             try:
-                self.fd=os.open(self.p,os.O_CREAT|os.O_EXCL|os.O_WRONLY); os.write(self.fd,f"{os.getpid()} {now()}\n".encode()); return self
+                fd=os.open(self.p,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+                if fcntl is not None:
+                    # Not a blocking flock: a reaper that inspects the new file
+                    # holds its flock for a moment, and one that stalls there
+                    # must not hold this writer past its deadline.
+                    while True:
+                        try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB); break
+                        except OSError as e:
+                            if isinstance(e,BlockingIOError) and time.monotonic()<end: time.sleep(.05); continue
+                            # The file stays: whoever holds its flock may remove
+                            # it and let a successor take the path at any moment,
+                            # so no check here could make a delete safe. It is
+                            # an orphan for the ordinary reaping to find.
+                            os.close(fd)
+                            raise SystemExit("mailbox lock busy" if isinstance(e,BlockingIOError) else
+                                             f"mailbox lock: this filesystem refuses flock ({e.strerror or e})") from None
+                    # A reaper may have removed the file between its creation
+                    # and the flock; the flock then covers an unlinked file.
+                    if not self._own(fd): os.close(fd); continue
+                os.write(fd,f"{os.getpid()} {now()}\n".encode()); self.fd=fd; HELD.add(self.p); return self
             except FileNotFoundError:
                 if self.make: raise
                 raise Gone("SESSION_CLOSED") from None
@@ -1369,16 +1435,38 @@ class Lock:
                     # lock file to inspect (an unwritable directory) must fail
                     # rather than retry forever.
                     try:
-                        if not reaped and time.time()-self.p.stat().st_mtime>60:
-                            self.p.unlink(); reaped=True; continue
+                        if not reaped and self._reap(): reaped=True; continue
                     except FileNotFoundError:
                         if t<end+1: time.sleep(.05); continue
                     raise SystemExit("mailbox lock busy")
                 time.sleep(.05)
     def __exit__(self,*_):
-        if self.fd is not None: os.close(self.fd)
-        try: self.p.unlink()
+        HELD.discard(self.p)
+        if fcntl is None:
+            # Windows cannot delete the file while its handle is open, so the
+            # handle goes first. A reaper may remove the closed file and a
+            # successor take the path before the delete below: the delete is
+            # then refused, and the path names another file. That is a
+            # released lock. The same file still refusing is a real failure.
+            mine=None
+            if self.fd is not None: mine=os.fstat(self.fd); os.close(self.fd)
+            for i in range(40):
+                try: self.p.unlink(); return
+                except FileNotFoundError: return
+                except PermissionError:
+                    try: same=mine is None or os.path.samestat(mine,os.stat(self.p))
+                    except FileNotFoundError: return
+                    if not same: return
+                    if i==39: raise
+                    time.sleep(.05)
+        # Unlinked before the flock is dropped, and only while the path is
+        # still this lock's file: a build that reaps by age alone may have
+        # removed it, and the path would then name a successor's lock.
+        if self.fd is None: return
+        try:
+            if self._own(self.fd): self.p.unlink()
         except FileNotFoundError: pass
+        finally: os.close(self.fd)
 
 UNPINNED=object()   # MB.post: no unit pin (a unit_id of None is still a pin)
 
@@ -1391,6 +1479,18 @@ class MB:
         close steps leaves. If the session it names is finished or parked, the
         slot is free; anything else is corruption, and it is refused rather than
         guessed at."""
+        try: return self._pointer()
+        except SystemExit:
+            if self.lock in HELD: raise
+        # The files of a pointer are written one after the other under the
+        # state lock (S-7), and are read here one after the other: a writer
+        # between two of its writes, or a whole park and start between two of
+        # these reads, looks the same as corruption. Only a reading made while
+        # this process holds the lock is refused.
+        try:
+            with Lock(self.lock,make=False): return self._pointer()
+        except Gone: return self._pointer()
+    def _pointer(self):
         p=self.base/ACTIVE_V1
         raw=read_text_retry(p)
         if raw is None: return None
@@ -1408,6 +1508,9 @@ class MB:
             d=self.base/"sessions"/sid
             t=readj(d/SESSION_V2) if re.fullmatch(r"[0-9A-Za-z-]+",sid or "") else None
             if isinstance(t,dict) and t.get("status") in (TERMINAL|{"parked"}): return None
+            # Judged only under the state lock: without it this is also what a
+            # `start` between its two writes looks like.
+            if self.lock in HELD and never_opened(d,t): return None
             raise SystemExit(f"corrupt mailbox: {ACTIVE_V1} marks an N-party session ({sid or 'unknown'}) "
                              f"but {ACTIVE_V2} is missing and that session is not closed or parked")
         a=readj(p)
@@ -1596,6 +1699,10 @@ class MB:
         # (SESSION_CLOSED) before anything is written.
         appended={}
         with appended_guard(appended,"the role lock could not be released"), self.role_locked(s,role):
+            # A seat notice is posted once however often it is offered (T-6).
+            if seat_epoch is not None and p.exists():
+                for old in journal_records(p):
+                    if (old.get("kind"),old.get("epoch"),old.get("body"))==(kind,seat_epoch,body.strip()): return old
             # The next seq follows whichever is higher: `latest`, or the journal's
             # own last record. `latest` is written after the append, so a crash
             # between the two left it one behind, and the next post reused the
@@ -1608,6 +1715,8 @@ class MB:
             # arrive after it; the stamp, not the arrival, says whether its
             # author wrote it as the owner.
             if schema(s)==2: m["owner"]=s["owner"]
+            # The review epoch of the same reading (see `invalidate`).
+            if schema(s)==2 and kind=="VERDICT": m["review_epoch"]=review_epoch(s)
             # The seat epoch it was addressed under, for the seat gate (T-6).
             if standby_on(s): m["epoch"]=s["ownership_epoch"]
             # Each writer states the protocol on its first record, so a reader of one
@@ -1948,6 +2057,7 @@ def join(a):
     host_name_check(a)
     repo=root(a.repo); mb=MB(repo); end=None if a.timeout==0 else time.monotonic()+a.timeout
     while True:
+        owed_notices(mb)
         s=mb.active()
         if s and s["status"]=="parked": raise SystemExit(f"SESSION_PARKED session={s['session_id']} work={s['work_unit']}; use `resume` to bring it back")
         if s and s["status"] not in ("completed","abandoned"):
@@ -1974,7 +2084,7 @@ def join(a):
                 seat,notes=None,[]
                 if a.role in pauses(s):
                     clear_pause(s,a.role); seat,notes=seat_after_recovery(mb,s,a.role)
-                    settle_status(s); s["updated_at"]=now(); mb.save(s)
+                    stage_notices(s,notes); settle_status(s); s["updated_at"]=now(); mb.save(s)
                 # Advertise, and upgrade to acknowledged delivery only when both
                 # roles have. Under this lock and before the HELLO below, so the
                 # first message the pair exchanges is already delivered under
@@ -1989,7 +2099,7 @@ def join(a):
                 record_build(mb,s,a.role)
                 if not seat:
                     seat,notes=seat_claim(mb,s,a.role)
-                    if seat: settle_status(s); s["updated_at"]=now(); mb.save(s)
+                    if seat: stage_notices(s,notes); settle_status(s); s["updated_at"]=now(); mb.save(s)
             # Its own binding, before the HELLO below, so that message's wake
             # stands for the resync a new binding owes (N-5a).
             bind_native(mb,s,a.role,getattr(a,"host_name",None))
@@ -2369,6 +2479,7 @@ def watch(a,block=True):
     # window where processed mail is still unacknowledged and redelivered.
     ack_first(mb,a)
     while True:
+        owed_notices(mb)
         out,commit=consume(mb,a.role,a.stale_after,expect_sid=start_sid)
         if out: emit(out); commit(); return 0
         commit()
@@ -2378,6 +2489,7 @@ def watch(a,block=True):
 
 def health(a):
     mb=MB(root(a.repo)); resume=fmt_ts(parse_ts(a.resume_at)) if a.resume_at else None
+    owed_notices(mb)
     # The health file and the pause it triggers must describe the same session.
     # Writing health first, unlocked, let a park+start land in between and pause
     # the replacement on the strength of the old session's transition.
@@ -2402,7 +2514,7 @@ def health(a):
             first=a.role not in pauses(s)
             set_pause(s,a.role,{"role":a.role,"reason":a.reason or "rate_limit","resume_at":resume,"at":now()})
             seat,notes=seat_after_pause(mb,s,a.role,first); settle_status(s)
-        s["updated_at"]=now(); mb.save(s)
+        stage_notices(s,notes); s["updated_at"]=now(); mb.save(s)
         mb.set_health(a.role,a.status,a.reason,resume,s=s)
     print(f"HEALTH role={a.role} status={a.status}"+(f" resume_at={resume}" if resume else ""))
     if seat: print(seat)
@@ -3513,14 +3625,11 @@ def handoff_accept(a):
             live=snap(Path(c["root"]),c.get("vcs"))
             if live["head"]!=was["head"] or live["status"]!=was["status"]:
                 raise SystemExit(f"companion {c['name']} changed since handoff offer; user must resolve ownership")
-        # The owner and the reviewer sets change in this one write. A
-        # reviewer added here starts with a floor at its current sequence, so
-        # nothing it wrote as the owner can count as its verdict.
-        old=s["owner"]
-        if schema(s)==2:
-            s["authority"]=handoff_authority(s,a.role)
-            if old in s["authority"]["required_reviewers"]:
-                fl=dict(s.get("verdict_floor") or {}); fl[old]=int((readj(mb.latest(s,old),{}) or {}).get("seq",0)); s["verdict_floor"]=fl
+        # The owner and the reviewer sets change in this one write, and every
+        # participant's review standing ends with it: a verdict answered the
+        # previous owner's work, and ownership can come back to that owner
+        # with the tree rewritten in between.
+        if schema(s)==2: s["authority"]=handoff_authority(s,a.role); invalidate(mb,s)
         s["owner"]=a.role; s["ownership_epoch"]=o["epoch"]; s["handoff"]=None; s["waiting"]=None; s.pop("review",None); settle_status(s); s["updated_at"]=now(); mb.save(s)
     multi=len(participants(s))>2
     mb.post(a.role,"HANDOFF_ACCEPT",f"epoch={o['epoch']} head={o['head']}",broadcast=multi,internal=True,
@@ -3831,7 +3940,7 @@ def takeover(a):
         if not new["required_reviewers"] or any(r==owner or not healthy(mb,s,r) for r in new["required_reviewers"]):
             raise SystemExit("takeover must retain healthy independent required reviewers")
         s["owner"]=owner; s["authority"]=new; s["ownership_epoch"]+=1
-        s["verdict_floor"]={r:int((readj(mb.latest(s,r),{}) or {}).get("seq",0)) for r in participants(s)}
+        invalidate(mb,s)
         s["waiting"]=None; s["phase"]="implement"; s["takeover_authorizations"]=[]
         add_event(s,"takeover",a.role,handoff={"from":a.from_role,"to":a.role,"duty":a.duty,"epoch":s["ownership_epoch"]})
         settle_status(s); s["updated_at"]=now(); mb.save(s)
@@ -3879,7 +3988,7 @@ def reviewer_transfer(a):
         s["authority"]={"required_reviewers":[a.to if r==a.role else r for r in au["required_reviewers"]],
                         "advisers":[a.role if r==a.to else r for r in au["advisers"]]}
         s["ownership_epoch"]+=1; s["phase"]="implement"; s["waiting"]=None; s["takeover_authorizations"]=[]
-        s["verdict_floor"]={r:int((readj(mb.latest(s,r),{}) or {}).get("seq",0)) for r in participants(s)}
+        invalidate(mb,s)
         s["requires"]=sorted(set(s.get("requires") or [])|{"quota-takeover"})
         add_event(s,"reviewer-transfer",a.role,handoff={"from":a.role,"to":a.to,"duty":"reviewer","epoch":s["ownership_epoch"]})
         s["updated_at"]=now(); mb.save(s)
@@ -3930,7 +4039,7 @@ def seat_reset(mb,s):
     """What every seat transition does: a new epoch, review standing and waits
     reset, and the owner's override lapses."""
     s["ownership_epoch"]=int(s["ownership_epoch"])+1
-    s["verdict_floor"]={r:journal_head(mb,s,r) for r in participants(s)}
+    invalidate(mb,s)
     s["waiting"]=None; s.pop("review",None); s.pop("pause_override",None)
 
 def seat_move(mb,s,to,why,by):
@@ -3977,12 +4086,31 @@ def seat_claim(mb,s,role):
     line=seat_move(mb,s,role,"available",role)
     return line,[(role,f"{line}\n{role} holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.",au["owner"])]
 
+def stage_notices(s,notes):
+    """Record a seat transition's notices in `s`, for the save that records
+    the transition: a command that dies before posting them leaves them owed."""
+    if notes: s["seat_notices"]={"epoch":s["ownership_epoch"],"notes":[list(n) for n in notes]}
+
 def post_notices(mb,s,notes):
     """Post a seat transition's notices after its state lock, each pinned to the
-    epoch that transition left in `s`."""
+    epoch that transition left in `s`, then drop them from the record."""
+    ep=s["ownership_epoch"]
     for by,text,to in notes:
-        if mb.post(by,"NOTE",text,to=to,internal=True,expect_sid=s["session_id"],seat_epoch=s["ownership_epoch"]) is None:
-            print(f"SEAT_NOTICE_SUPERSEDED epoch={s['ownership_epoch']}: a later seat change posts its own notice",file=sys.stderr)
+        if mb.post(by,"NOTE",text,to=to,internal=True,expect_sid=s["session_id"],seat_epoch=ep) is None:
+            print(f"SEAT_NOTICE_SUPERSEDED epoch={ep}: a later seat change posts its own notice",file=sys.stderr)
+    if not notes: return
+    with contextlib.suppress(Gone), Lock(mb.lock,make=False):
+        fresh=mb.active()
+        if fresh and fresh["session_id"]==s["session_id"] and (fresh.get("seat_notices") or {}).get("epoch")==ep:
+            fresh.pop("seat_notices"); fresh["updated_at"]=now(); mb.save(fresh)
+
+def owed_notices(mb):
+    """Post the seat notices an interrupted command left recorded (T-6). Run by
+    the commands that record them and by every waiting participant, so the
+    owner and the new holder are told without the dead command's role acting."""
+    s=mb.active(); owed=(s or {}).get("seat_notices")
+    if not owed or s["status"] not in ("active","paused"): return
+    post_notices(mb,{**s,"ownership_epoch":owed["epoch"]},[tuple(n) for n in owed["notes"]])
 
 def apply_quota(mb,role,used,allowed,resume=None,expect_session=None,expect_epoch=None):
     """A provider's quota reading for `role`, applied under the state lock
@@ -3994,6 +4122,7 @@ def apply_quota(mb,role,used,allowed,resume=None,expect_session=None,expect_epoc
     seat notices to post once the lock is released."""
     if used is None and allowed!="no": raise SystemExit("--used-percent is needed unless --usage-allowed no")
     if used is not None and not 0<=used<=100: raise SystemExit("--used-percent must be between 0 and 100")
+    owed_notices(mb)
     over=used is not None and used>=QUOTA_LIMIT
     out=over or allowed=="no"; ok=allowed=="yes" and used is not None and not over
     with Lock(mb.lock):
@@ -4010,13 +4139,23 @@ def apply_quota(mb,role,used,allowed,resume=None,expect_session=None,expect_epoc
             seat,notes=seat_after_pause(mb,s,role,True); action="paused"
         elif ok and paused:
             clear_pause(s,role); seat,notes=seat_after_recovery(mb,s,role); action="resumed"
+        elif out:
+            # The same reading again, after a command that died between the
+            # session write and the health write.
+            pz=pauses(s)[role]
+            if (readj(mb.health(s,role),{}) or {}).get("status")!="rate_limited":
+                mb.set_health(role,"rate_limited",pz.get("reason"),pz.get("resume_at"),s=s)
+        elif ok and (readj(mb.health(s,role),{}) or {}).get("status")=="rate_limited":
+            # Likewise for a recovery that died there: no pause is left, and
+            # the stale record would keep this account from ever being healthy.
+            mb.set_health(role,"ready",s=s)
         if action!="none":
-            settle_status(s); s["updated_at"]=now(); mb.save(s)
+            stage_notices(s,notes); settle_status(s); s["updated_at"]=now(); mb.save(s)
             if action=="paused": mb.set_health(role,"rate_limited",why,resume,s=s)
             else: mb.set_health(role,"ready",s=s)
         if ok and not seat:
             seat,notes=seat_claim(mb,s,role)
-            if seat: settle_status(s); s["updated_at"]=now(); mb.save(s)
+            if seat: stage_notices(s,notes); settle_status(s); s["updated_at"]=now(); mb.save(s)
     shown="-" if used is None else f"{used:g}"
     line=f"QUOTA role={role} used={shown} allowed={allowed} action={action}"+(f" resume_at={resume}" if action=="paused" and resume else "")
     return s,line,seat,notes
@@ -4760,7 +4899,7 @@ def reviewer_standing(mb,s,r):
     thread=thread_of(reqs[-1]) if reqs else None
     best=None
     for m in journal_rows(mb,s,r):
-        if m.get("unit_id")!=unit or int(m.get("seq",0))<=floor: continue
+        if m.get("unit_id")!=unit or int(m.get("seq",0))<=floor or other_epoch(s,m): continue
         # Nothing r wrote as the owner is r's verdict on the work. Messages
         # without the stamp predate it and are judged by the floor alone.
         if m.get("owner")==r: continue
@@ -4944,7 +5083,8 @@ def peer_agreed(mb,s,role):
     if peer.get("unit_id")!=s.get("unit_id"):
         raise SystemExit(f"peer's AGREE was given on work unit {peer.get('work_unit')!r} ({peer.get('unit_id')}), not the current {s.get('work_unit')!r} ({s.get('unit_id')}); a fresh verdict is required")
     floor=int((s.get("verdict_floor") or {}).get(the_peer(s,role),0))
-    if int(peer.get("seq",0))<=floor: raise SystemExit("peer's AGREE predates the last unit boundary or resume; the review was invalidated and a new verdict is required")
+    if int(peer.get("seq",0))<=floor or other_epoch(s,peer):
+        raise SystemExit("peer's AGREE predates the last unit boundary or resume; the review was invalidated and a new verdict is required")
     if snapshot_on(s): snapshot_close_check(mb,s,[peer])
     return peer
 
@@ -5031,19 +5171,21 @@ def standing_review(mb,s):
         return [m for m,_ in stand]
     peer=latest_decision(mb,s,the_peer(s,owner))
     if not peer or agreement_problem(s,peer) or peer.get("unit_id")!=s.get("unit_id"): return None
-    if int(peer.get("seq",0))<=int((s.get("verdict_floor") or {}).get(the_peer(s,owner),0)): return None
+    if int(peer.get("seq",0))<=int((s.get("verdict_floor") or {}).get(the_peer(s,owner),0)) or other_epoch(s,peer): return None
     return [peer]
 
 def accepted_review(mb,s,u):
     """The decisions closed unit u's close read, rebuilt from its record: each
-    required reviewer's latest decision stamped with u, above u's opening floor
-    and no later than its close. None when one of them is not an agreement."""
+    required reviewer's latest decision stamped with u, above u's opening floor,
+    of the review epoch u closed under when the record has one, and no later
+    than its close. None when one of them is not an agreement."""
     reviewers=(u.get("authority") or {}).get("required_reviewers") or [r for r in participants(s) if r!=u.get("owner")][:1]
     floor=u.get("verdict_floor") or {}; out=[]
     for r in reviewers:
         last=None
         for m in journal_rows(mb,s,r):
             if m.get("unit_id")!=u.get("unit_id") or int(m.get("seq",0))<=int(floor.get(r,0)) or (m.get("at") or "")>(u.get("closed_at") or ""): continue
+            if "review_epoch" in u and other_epoch(s,m,u["review_epoch"]): continue
             if m.get("kind") in DECISION_KINDS or m.get("expect_reply"): last=m
         if not last or agreement_problem(s,last): return None
         out.append(last)
@@ -5165,7 +5307,8 @@ def next_unit(a):
                      "base_head":s.get("base_head"),"base_status":s.get("base_status"),
                      "companions":s.get("companions"),
                      "verdict_floor":s.get("verdict_floor"),"closed_head":resolve_head(repo),
-                     **({"owner":s["owner"],"authority":{k:authority(s)[k] for k in ("required_reviewers","advisers")}} if schema(s)==2 else {})})
+                     **({"owner":s["owner"],"authority":{k:authority(s)[k] for k in ("required_reviewers","advisers")},
+                         "review_epoch":review_epoch(s)} if schema(s)==2 else {})})
         s["units"]=done
         s["task"]=task; s["work_unit"]=a.work_unit or slug(task); s["unit_opened_at"]=now()
         s["unit_id"]=f"{len(done)+1}-"+uuid.uuid4().hex[:8]
@@ -5190,7 +5333,7 @@ def next_unit(a):
         # by the same mechanism: an AGREE earned on the finished unit says nothing
         # about the one starting now. Sequence, not timestamp — sequence is
         # per-role monotonic and two messages can share a wall-clock second.
-        s["verdict_floor"]={r:int((readj(mb.latest(s,r),{}) or {}).get("seq",0)) for r in participants(s)}
+        invalidate(mb,s)
         if schema(s)==2: s["authority"]=auth
         s.pop("review",None)
         s["phase"]="huddle"; s["waiting"]=None; settle_status(s); s["updated_at"]=now(); mb.save(s)
@@ -5473,7 +5616,20 @@ def purge(a):
         if ptr_exists:
             try: cur=readj(ptr)
             except (json.JSONDecodeError,UnicodeDecodeError,OSError): cur=None
-        drop_ptr=isinstance(cur,dict) and cur.get("session_id") in targets
+        # A close interrupted between its record and its pointers (S-7) leaves
+        # a sentinel, and perhaps a schema-2 pointer, naming a terminal session.
+        # They go with it: left behind, they name a record that no longer exists.
+        raw=""
+        if ptr_exists and cur is None:
+            try: raw=read_text_retry(ptr) or ""
+            except (UnicodeDecodeError,OSError): raw=""
+        named=raw[len(SENTINEL_PREFIX):].split(":",1)[0].strip() if raw.startswith(SENTINEL_PREFIX) else None
+        ptr2=mb.base/ACTIVE_V2
+        if os.path.lexists(ptr2) and reparse(ptr2): raise SystemExit(f"refusing to purge around a linked pointer: {ptr2}")
+        try: cur2=readj(ptr2)
+        except (json.JSONDecodeError,UnicodeDecodeError,OSError): cur2=None
+        drop_ptr2=isinstance(cur2,dict) and cur2.get("session_id") in targets
+        drop_ptr=(isinstance(cur,dict) and cur.get("session_id") in targets) or named in targets
         # No-VCS mode never wrote an ignore rule, so there is none to find, none
         # to share with a linked worktree, and none to remove. The whole branch
         # is skipped rather than made to answer about a file that does not exist.
@@ -5492,7 +5648,7 @@ def purge(a):
         # VCS_FILE is this tool's own bookkeeping, not retained user state. Left
         # in the stray list it would make `last` permanently false, and the
         # container would survive every complete teardown.
-        stray=[q.name for q in mb.base.iterdir() if q.name not in ("sessions",".state.lock","active.json",VCS_FILE)]
+        stray=[q.name for q in mb.base.iterdir() if q.name not in ("sessions",".state.lock","active.json",VCS_FILE) and not (drop_ptr2 and q.name==ACTIVE_V2)]
         if ptr_exists and not drop_ptr: stray.append("active.json")
         plan=[f"  purge  {k}  ({v.get('status')}, work={v.get('work_unit')})" for k,v in sorted(targets.items())]
         plan+=[f"  keep   {k}  ({st})" for k,st in keep]
@@ -5529,8 +5685,8 @@ def purge(a):
             # leaves session directories with no pointer, which reads as a clean "no
             # active session". The other order would leave the pointer naming a
             # directory that is gone — a dangling reference every command follows.
-            if drop_ptr:
-                try: (mb.base/"active.json").unlink()
+            for gone in ([ptr2] if drop_ptr2 else [])+([ptr] if drop_ptr else []):
+                try: gone.unlink()
                 except FileNotFoundError: pass
             for k in sorted(targets):
                 d=mb.base/"sessions"/k
@@ -5717,7 +5873,7 @@ def resume(a):
         # detect it, and the failure mode is an AGREE from before the park
         # authorizing a close over whatever the other task did.
         s["phase"]="implement"
-        s["verdict_floor"]={r:int((readj(mb.latest(s,r),{}) or {}).get("seq",0)) for r in participants(s)}
+        invalidate(mb,s)
         # The parked interval is not peer silence; leaving `since` alone would fire
         # PEER_STALE the moment the session comes back.
         if s.get("waiting"):
@@ -5876,6 +6032,16 @@ def good_seq(v):
     """A usable `seq`: a positive integer (a JSON `true` is not one)."""
     return isinstance(v,int) and not isinstance(v,bool) and v>0
 
+def never_opened(d,rec):
+    """S-7: whether `rec`, the record of session directory `d`, is what an
+    opening that died before its pointer leaves: a valid active record, and
+    nothing in the areas `start` fills after the pointer. A record or an area
+    that is missing or unreadable is not."""
+    try:
+        if not isinstance(rec,dict) or rec.get("session_id")!=d.name or check_session(rec,f"session {d.name}",2)["status"]!="active": return False
+        return not any(any((d/area).iterdir()) for area in ("journal","latest","health","cursor"))
+    except (SystemExit,OSError): return False
+
 def orphan_reason(d,live):
     """Why session directory `d` is an orphan (K-5), or None. A record that
     cannot be read is refused, never judged (L-8)."""
@@ -5930,6 +6096,9 @@ def orphans(a):
         # The whole tree is checked before anything goes, as `purge` does: a
         # link found part-way through must not leave half an orphan deleted.
         check_deletable(d)
+        # The sentinel of an opening that died names this record (S-7). It goes
+        # first: left behind, it would name a session nobody can read.
+        mb.unpoint({"session_id":sid})
         rmtree_no_links(d)
     print(f"REMOVED {sid}")
     return 0

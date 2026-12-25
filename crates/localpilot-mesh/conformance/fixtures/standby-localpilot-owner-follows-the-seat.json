@@ -771,8 +771,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
-     }
+      "agy": 1,
+      "localpilot": 1
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "git",
@@ -1050,8 +1052,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
+      "agy": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "takeover_authorizations": [],
      "events": [
       {
@@ -1343,8 +1347,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
+      "agy": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "takeover_authorizations": [],
      "events": [
       {
@@ -1684,8 +1690,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
+      "agy": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "takeover_authorizations": [],
      "events": [
       {
@@ -2036,8 +2044,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
+      "agy": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "takeover_authorizations": [],
      "events": [
       {
@@ -2392,8 +2402,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "agy": 1
+      "agy": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "takeover_authorizations": [],
      "events": [
       {
@@ -2780,6 +2792,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -3169,6 +3182,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -3557,6 +3571,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -3949,6 +3964,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -4337,6 +4353,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -4723,6 +4740,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -5149,6 +5167,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -5586,6 +5605,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -6029,6 +6049,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -6255,6 +6276,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -6405,6 +6427,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 2,
      "epoch": 3,
      "protocol": "1.8",
      "msg_id": "codex:1",
@@ -6514,6 +6537,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -6736,6 +6760,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -6886,6 +6911,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 2,
      "epoch": 3,
      "protocol": "1.8",
      "msg_id": "codex:1",
@@ -6988,6 +7014,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -7206,6 +7233,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -7356,6 +7384,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 2,
      "epoch": 3,
      "protocol": "1.8",
      "msg_id": "codex:1",
@@ -7458,6 +7487,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -7682,6 +7712,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -7832,6 +7863,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 2,
      "epoch": 3,
      "protocol": "1.8",
      "msg_id": "codex:1",
@@ -7934,6 +7966,7 @@
       "localpilot": 3,
       "codex": 0
      },
+     "review_epoch": 2,
      "takeover_authorizations": [],
      "events": [
       {
@@ -8156,6 +8189,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -8306,6 +8340,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 2,
      "epoch": 3,
      "protocol": "1.8",
      "msg_id": "codex:1",
@@ -8410,6 +8445,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 3,
      "takeover_authorizations": [],
      "events": [
       {
@@ -8461,7 +8497,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>"
@@ -8646,6 +8683,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -8932,6 +8970,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -8994,7 +9033,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>"
@@ -9175,6 +9215,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -9461,6 +9502,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -9523,7 +9565,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>"
@@ -9707,6 +9750,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -9993,6 +10037,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -10055,7 +10100,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>"
@@ -10238,6 +10284,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -10524,6 +10571,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -10586,7 +10634,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>"
@@ -10772,6 +10821,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -11093,6 +11143,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -11155,7 +11206,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -11350,6 +11402,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -11671,6 +11724,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -11733,7 +11787,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -11934,6 +11989,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -12255,6 +12311,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -12317,7 +12374,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -12516,6 +12574,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -12542,6 +12601,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -12717,6 +12777,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -12852,6 +12913,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -12914,7 +12976,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -13111,6 +13174,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -13137,6 +13201,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -13312,6 +13377,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -13447,6 +13513,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -13509,7 +13576,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -13700,6 +13768,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -13726,6 +13795,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -13901,6 +13971,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -14036,6 +14107,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -14098,7 +14170,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -14289,6 +14362,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -14315,6 +14389,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -14490,6 +14565,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -14625,6 +14701,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -14687,7 +14764,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -14878,6 +14956,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -14904,6 +14983,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -15079,6 +15159,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -15214,6 +15295,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -15276,7 +15358,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -15468,6 +15551,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -15494,6 +15578,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -15669,6 +15754,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -15788,6 +15874,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -15856,7 +15943,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -16045,6 +16133,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -16071,6 +16160,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -16246,6 +16336,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -16365,6 +16456,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -16433,7 +16525,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -16610,6 +16703,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 4,
       "epoch": 4,
       "msg_id": "agy:3",
       "to": [
@@ -16636,6 +16730,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 2,
       "epoch": 3,
       "protocol": "1.8",
       "msg_id": "codex:1",
@@ -16811,6 +16906,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 4,
      "epoch": 4,
      "msg_id": "agy:3",
      "to": [
@@ -16930,6 +17026,7 @@
       "localpilot": 4,
       "codex": 1
      },
+     "review_epoch": 4,
      "takeover_authorizations": [],
      "events": [
       {
@@ -16998,7 +17095,8 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 2
       }
      ],
      "unit_opened_at": "<TS>",
@@ -17167,6 +17265,7 @@
     "expect_reply": false,
     "body": "AGREE round=1 blocking=0 important=0",
     "owner": "localpilot",
+    "review_epoch": 4,
     "epoch": 4,
     "msg_id": "agy:3",
     "to": [
@@ -17193,6 +17292,7 @@
     "expect_reply": false,
     "body": "AGREE round=1 blocking=0 important=0",
     "owner": "localpilot",
+    "review_epoch": 2,
     "epoch": 3,
     "protocol": "1.8",
     "msg_id": "codex:1",
@@ -17368,6 +17468,7 @@
    "expect_reply": false,
    "body": "AGREE round=1 blocking=0 important=0",
    "owner": "localpilot",
+   "review_epoch": 4,
    "epoch": 4,
    "msg_id": "agy:3",
    "to": [
@@ -17487,6 +17588,7 @@
     "localpilot": 4,
     "codex": 1
    },
+   "review_epoch": 4,
    "takeover_authorizations": [],
    "events": [
     {
@@ -17555,7 +17657,8 @@
        "codex"
       ],
       "advisers": []
-     }
+     },
+     "review_epoch": 2
     }
    ],
    "unit_opened_at": "<TS>",
@@ -17581,8 +17684,8 @@
   }
  },
  "provenance": {
-  "build": "8ade55f1be68:pair.py",
-  "sha12": "d2213664150b",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

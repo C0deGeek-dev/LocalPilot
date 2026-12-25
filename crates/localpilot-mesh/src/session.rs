@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::error::MeshError;
 use crate::fsio;
 use crate::layout::{Mailbox, SENTINEL_PREFIX, SESSION_V1, SESSION_V2};
+use crate::lock::Lock;
 use crate::records::{Pointer, Session};
 use crate::{FEATURES, PROTOCOL};
 
@@ -181,12 +182,63 @@ pub fn is_strict(record: &Map<String, Value>) -> bool {
         || requires(record, "strict-signoff")
 }
 
+/// Whether session `sid` is what an opening that died before its pointer
+/// leaves (spec S-7): a valid active record, and nothing in the areas a start
+/// fills after the pointer. A record or an area that is missing or unreadable
+/// is not.
+fn never_opened(mb: &Mailbox, sid: &str) -> bool {
+    if !is_session_id(sid) {
+        return false;
+    }
+    let dir = mb.session_dir(sid);
+    let Ok(Some(record)) =
+        fsio::read_json::<Map<String, Value>>(&dir.join(SESSION_V2), "session.v2.json")
+    else {
+        return false;
+    };
+    let field = |k: &str| record.get(k).and_then(Value::as_str);
+    if field("session_id") != Some(sid)
+        || field("status") != Some("active")
+        || check_session(&record, &format!("session {sid}"), 2).is_err()
+    {
+        return false;
+    }
+    ["journal", "latest", "health", "cursor"]
+        .iter()
+        .all(|area| {
+            std::fs::read_dir(dir.join(area)).is_ok_and(|mut entries| entries.next().is_none())
+        })
+}
+
 /// The pointer to the active session, or `None` when the slot is free.
 ///
 /// # Errors
 /// [`MeshError::Corrupt`] for an unparseable pointer, a sentinel and pointer
 /// that disagree, or an active sentinel with no pointer (spec S-7).
 pub fn pointer(mb: &Mailbox) -> Result<Option<Pointer>, MeshError> {
+    let lock = mb.state_lock();
+    let held = crate::lock::held(&lock);
+    match pointer_as_read(mb, held) {
+        Err(MeshError::Corrupt(_)) if !held => {}
+        read => return read,
+    }
+    // The files of a pointer are written one after the other under the state
+    // lock (spec S-7), and are read here one after the other: a writer
+    // between two of its writes, or a whole park and start between two of
+    // these reads, looks the same as corruption. Only a reading made while
+    // this process holds the lock is refused.
+    match Lock::acquire_existing(&lock) {
+        Ok(_held) => pointer_as_read(mb, true),
+        Err(MeshError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            pointer_as_read(mb, false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// One reading of the pointer files. `locked` says this process holds the
+/// state lock, which is when a sentinel alone can be judged.
+fn pointer_as_read(mb: &Mailbox, locked: bool) -> Result<Option<Pointer>, MeshError> {
     let Some(raw) = fsio::read_bytes(&mb.active_v1())? else {
         return Ok(None);
     };
@@ -216,6 +268,11 @@ pub fn pointer(mb: &Mailbox) -> Result<Option<Pointer>, MeshError> {
             None
         };
         if record.is_some_and(|s| s.is_terminal() || s.status == "parked") {
+            return Ok(None);
+        }
+        // Judged only under the state lock: without it this is also what a
+        // start between its two writes looks like.
+        if locked && never_opened(mb, &sid) {
             return Ok(None);
         }
         return Err(MeshError::Corrupt(format!(
@@ -389,6 +446,34 @@ mod tests {
             &json!({"session_id": SID, "status": "completed", "schema": 2}).to_string(),
         );
         assert!(active(&mb).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_start_that_died_before_its_pointer_leaves_a_free_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let mb = Mailbox::at(dir.path());
+        write(&mb.active_v1(), &format!("{SENTINEL_PREFIX}{SID}: x"));
+        let sd = mb.session_dir(SID);
+        write(
+            &sd.join(SESSION_V2),
+            &json!({"session_id": SID, "status": "active", "schema": 2,
+                    "participants": ["claude", "codex", "localpilot"]})
+            .to_string(),
+        );
+        // One area is missing: not what a start leaves.
+        for area in ["journal", "latest", "health"] {
+            fs::create_dir_all(sd.join(area)).unwrap();
+        }
+        assert!(matches!(active(&mb), Err(MeshError::Corrupt(_))));
+        fs::create_dir_all(sd.join("cursor")).unwrap();
+        assert!(active(&mb).unwrap().is_none());
+        assert!(
+            !mb.state_lock().exists(),
+            "the lock it read under is released"
+        );
+        // Anything in an area means the session was opened.
+        write(&sd.join("journal").join("claude.jsonl"), "");
+        assert!(matches!(active(&mb), Err(MeshError::Corrupt(_))));
     }
 
     #[test]

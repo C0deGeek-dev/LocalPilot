@@ -12,8 +12,8 @@ use super::review;
 use super::seat::{override_applies, refuse_in_seat_session, standby_on};
 use super::signoff::{agreement_problem, decision_text, STRICT_SIGNOFF};
 use super::{
-    authority, participants, refused, schema, seq_of, settle_status, sid, str_of, strings,
-    the_peer, Mesh, Obj, Out,
+    authority, other_epoch, participants, refused, review_epoch, schema, seq_of, settle_status,
+    sid, str_of, strings, the_peer, Mesh, Obj, Out,
 };
 use crate::error::MeshError;
 use crate::jsonl;
@@ -389,7 +389,11 @@ impl Mesh {
             .and_then(|m| thread_of(&m).map(str::to_owned));
         let mut best: Option<Obj> = None;
         for m in self.journal_rows(s, r)? {
-            if m.get("unit_id") != unit || seq_of(&m) <= floor || str_of(&m, "owner") == Some(r) {
+            if m.get("unit_id") != unit
+                || seq_of(&m) <= floor
+                || other_epoch(&m, review_epoch(s))
+                || str_of(&m, "owner") == Some(r)
+            {
                 continue;
             }
             let k = str_of(&m, "kind").unwrap_or_default();
@@ -487,7 +491,7 @@ impl Mesh {
             .get("verdict_floor")
             .and_then(Value::as_object)
             .map_or(0, |f| num_at(f, &peer));
-        if seq_of(&d) <= floor {
+        if seq_of(&d) <= floor || other_epoch(&d, review_epoch(s)) {
             return Err(refused("peer's AGREE predates the last unit boundary or resume; the review was invalidated and a new verdict is required"));
         }
         if review::snapshot_on(s) {
@@ -724,22 +728,14 @@ impl Mesh {
                     )));
                 }
             }
-            let old = str_of(&s, "owner").unwrap_or_default().to_owned();
+            // The owner and the reviewer sets change in this one write, and
+            // every participant's review standing ends with it: a verdict
+            // answered the previous owner's work, and ownership can come back
+            // to that owner with the tree rewritten in between.
             if schema(&s) == 2 {
                 let auth = handoff_authority(&s, role)?;
-                if strings(auth.get("required_reviewers")).contains(&old) {
-                    let mut fl = s
-                        .get("verdict_floor")
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default();
-                    let seq = self
-                        .read_obj(&self.mb.latest(sid(&s), &old))?
-                        .map_or(0, |l| seq_of(&l));
-                    fl.insert(old.clone(), json!(seq));
-                    s.insert("verdict_floor".into(), Value::Object(fl));
-                }
                 s.insert("authority".into(), auth);
+                self.invalidate(&mut s)?;
             }
             let epoch = o.get("epoch").cloned().unwrap_or(Value::Null);
             s.insert("owner".into(), json!(role));
@@ -1000,6 +996,7 @@ impl Mesh {
         if schema(&s) == 2 {
             closed["owner"] = json!(owner);
             closed["authority"] = json!({"required_reviewers": required, "advisers": advisers});
+            closed["review_epoch"] = json!(review_epoch(&s));
         }
         let closed_work = get("work_unit");
         done.push(closed);
@@ -1031,14 +1028,7 @@ impl Mesh {
         for (key, r) in &crows {
             tree::write_manifest(&tree::manifest_path(&sd, key, &unit), r)?;
         }
-        let mut floor = Obj::new();
-        for r in participants(&s) {
-            let seq = self
-                .read_obj(&self.mb.latest(sid(&s), &r))?
-                .map_or(0, |l| seq_of(&l));
-            floor.insert(r, json!(seq));
-        }
-        s.insert("verdict_floor".into(), Value::Object(floor));
+        self.invalidate(&mut s)?;
         if schema(&s) == 2 {
             s.insert("authority".into(), auth);
         }
@@ -1167,6 +1157,79 @@ mod tests {
 
     fn journal(rec: &Path, role: &str) -> Vec<Obj> {
         jsonl::records(&rec.with_file_name("journal").join(format!("{role}.jsonl"))).unwrap()
+    }
+
+    /// The session of [`session`] as a schema-2 pair at `review_epoch`, with
+    /// codex's AGREE (seq 1) stamped `stamp`, or unstamped.
+    fn pair_at_epoch(dir: &Path, review_epoch: i64, floor: i64, stamp: Option<i64>) -> Mesh {
+        let old = session(dir, false);
+        let mut s = record(&old);
+        std::fs::remove_file(&old).unwrap();
+        for (k, v) in [
+            ("schema", json!(2)),
+            ("participants", json!(["claude", "codex"])),
+            (
+                "authority",
+                json!({"required_reviewers": ["codex"], "advisers": []}),
+            ),
+            ("review_epoch", json!(review_epoch)),
+            ("verdict_floor", json!({"claude": 0, "codex": floor})),
+        ] {
+            s.insert(k.into(), v);
+        }
+        std::fs::write(
+            old.with_file_name("session.v2.json"),
+            Value::Object(s).to_string(),
+        )
+        .unwrap();
+        let mb = dir.join(".pair-programming");
+        std::fs::write(
+            mb.join("active.json"),
+            format!(
+                "{}{SID}: see active.v2.json.\n",
+                crate::layout::SENTINEL_PREFIX
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            mb.join("active.v2.json"),
+            json!({"session_id": SID, "status": "active", "schema": 2,
+                   "participants": ["claude", "codex"]})
+            .to_string(),
+        )
+        .unwrap();
+        if let Some(e) = stamp {
+            let j = old.with_file_name("journal").join("codex.jsonl");
+            let mut m = journal(&old, "codex").remove(0);
+            m.insert("review_epoch".into(), json!(e));
+            std::fs::write(j, format!("{}\n", Value::Object(m))).unwrap();
+        }
+        Mesh::at(dir, "flag")
+    }
+
+    #[test]
+    fn a_verdict_closes_only_in_the_review_epoch_it_was_written_under() {
+        let predates = |r: Result<Out, MeshError>| matches!(r, Err(MeshError::Refused(ref m)) if m.contains("predates"));
+        // Above the floor, but written before the standing was last voided.
+        let dir = tempfile::tempdir().unwrap();
+        assert!(predates(
+            pair_at_epoch(dir.path(), 1, 0, Some(0)).complete("claude")
+        ));
+        // A verdict without the stamp is held by the floor alone.
+        let dir = tempfile::tempdir().unwrap();
+        assert!(predates(
+            pair_at_epoch(dir.path(), 1, 1, None).complete("claude")
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let out = pair_at_epoch(dir.path(), 1, 0, None)
+            .complete("claude")
+            .unwrap();
+        assert!(out.stdout.starts_with("COMPLETED"), "{out:?}");
+        let dir = tempfile::tempdir().unwrap();
+        let out = pair_at_epoch(dir.path(), 1, 0, Some(1))
+            .complete("claude")
+            .unwrap();
+        assert!(out.stdout.starts_with("COMPLETED"), "{out:?}");
     }
 
     #[test]

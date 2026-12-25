@@ -810,6 +810,7 @@ impl Mesh {
             self.apply_ack(&s, role, t)?;
         }
         loop {
+            self.owed_notices()?;
             let (delivery, pending) = self.consume(role, a.stale_after, start_sid.as_deref())?;
             if let Some(delivery) = delivery {
                 emit(&delivery.render())
@@ -895,6 +896,7 @@ impl Mesh {
         stale_after: i64,
         expect_sid: Option<&str>,
     ) -> Result<Option<Delivery>, MeshError> {
+        self.owed_notices()?;
         let (delivery, pending) = self.consume(role, stale_after, expect_sid)?;
         self.commit(pending)?;
         Ok(delivery)

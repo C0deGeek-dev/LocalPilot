@@ -349,6 +349,18 @@ pub(crate) fn seq_of(m: &Obj) -> i64 {
     m.get("seq").and_then(Value::as_i64).unwrap_or(0)
 }
 
+/// The session's review epoch; a record without one is at epoch 0.
+pub(crate) fn review_epoch(s: &Obj) -> i64 {
+    s.get("review_epoch").and_then(Value::as_i64).unwrap_or(0)
+}
+
+/// Whether message `m` was written under another review epoch than `epoch`.
+/// A message without the stamp is not judged.
+pub(crate) fn other_epoch(m: &Obj, epoch: i64) -> bool {
+    m.get("review_epoch")
+        .is_some_and(|e| e.as_i64() != Some(epoch))
+}
+
 pub(crate) fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array)
         .map(|a| {

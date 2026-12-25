@@ -1415,6 +1415,7 @@
       "codex-a": 2,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1757,6 +1758,7 @@
       "codex-a": 2,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -2096,6 +2098,7 @@
       "codex-a": 2,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -2429,6 +2432,7 @@
     "codex-a": 2,
     "codex-b": 0
    },
+   "review_epoch": 1,
    "seat_since": {
     "codex-b": 2
    },
@@ -2451,8 +2455,8 @@
   }
  },
  "provenance": {
-  "build": "510ca844e413+dirty:pair.py",
-  "sha12": "de1dd7cafe2d",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  },
  "legacy_build": "44beabb:pair.py"

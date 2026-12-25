@@ -764,8 +764,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
-     }
+      "claude": 1,
+      "localpilot": 1
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "git",
@@ -1054,8 +1056,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
+      "claude": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "review": {
       "request": "localpilot:3",
       "role": "localpilot",
@@ -1182,6 +1186,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "localpilot"
@@ -1279,6 +1284,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "localpilot"
@@ -1363,8 +1369,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
+      "claude": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "review": {
       "request": "localpilot:3",
       "role": "localpilot",
@@ -1487,6 +1495,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "localpilot"
@@ -1607,6 +1616,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "localpilot"
@@ -1690,8 +1700,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
+      "claude": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "review": null,
      "review_floor": {
       "localpilot": 4
@@ -1801,6 +1813,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "localpilot"
@@ -1921,6 +1934,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "localpilot"
@@ -2004,8 +2018,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
+      "claude": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "review": null,
      "review_floor": {
       "localpilot": 4
@@ -2115,6 +2131,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "localpilot",
+      "review_epoch": 1,
       "msg_id": "claude:2",
       "to": [
        "localpilot"
@@ -2235,6 +2252,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "localpilot",
+     "review_epoch": 1,
      "msg_id": "claude:2",
      "to": [
       "localpilot"
@@ -2318,8 +2336,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 1
+      "claude": 1,
+      "localpilot": 1
      },
+     "review_epoch": 1,
      "review": null,
      "review_floor": {
       "localpilot": 4
@@ -2421,6 +2441,7 @@
     "expect_reply": false,
     "body": "AGREE round=1 blocking=0 important=0",
     "owner": "localpilot",
+    "review_epoch": 1,
     "msg_id": "claude:2",
     "to": [
      "localpilot"
@@ -2541,6 +2562,7 @@
    "expect_reply": false,
    "body": "AGREE round=1 blocking=0 important=0",
    "owner": "localpilot",
+   "review_epoch": 1,
    "msg_id": "claude:2",
    "to": [
     "localpilot"
@@ -2624,8 +2646,10 @@
    },
    "pauses": {},
    "verdict_floor": {
-    "claude": 1
+    "claude": 1,
+    "localpilot": 1
    },
+   "review_epoch": 1,
    "review": null,
    "review_floor": {
     "localpilot": 4
@@ -2637,8 +2661,8 @@
   }
  },
  "provenance": {
-  "build": "8349330719c3+dirty:pair.py",
-  "sha12": "a87da41daba9",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

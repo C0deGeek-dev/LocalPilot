@@ -392,6 +392,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "codex-sol",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "codex-sol"
@@ -416,6 +417,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "codex-sol",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "codex-sol"
@@ -565,6 +567,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "codex-sol",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "codex-sol"
@@ -589,6 +592,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "codex-sol",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "codex-sol"
@@ -730,6 +734,7 @@
     "expect_reply": false,
     "body": "AGREE round=1",
     "owner": "codex-sol",
+    "review_epoch": 0,
     "msg_id": "codex:2",
     "to": [
      "codex-sol"
@@ -754,6 +759,7 @@
    "expect_reply": false,
    "body": "AGREE round=1",
    "owner": "codex-sol",
+   "review_epoch": 0,
    "msg_id": "codex:2",
    "to": [
     "codex-sol"
@@ -820,8 +826,8 @@
   }
  },
  "provenance": {
-  "build": "8aa6e19c845c:pair.py",
-  "sha12": "06f9d9b5428c",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

@@ -2,6 +2,53 @@
 
 This file starts the decision log. Add new records at the top.
 
+## ADR-0300: Review Standing Has An Epoch, And A Lock's Holder Is Told From Its Age
+
+**Status:** accepted · **Date:** 2026-12-25. Builds on ADR-0293 and ADR-0299.
+
+**Context.** The mailbox specification changed after three faults were
+reproduced in the reference (pair-programming 3.19.0, specification S-7, L-5,
+U-3a, U-3b and U-5a). An approval could close work it never answered: two
+handoffs brought ownership back to an owner whose old approval was still above
+its floor, and a verdict appended outside the state lock could land above a
+floor set just before it. A lock held for more than 60 seconds was removed by
+the next writer although its holder was alive. A reader between the two pointer
+writes of a start reported a corrupt mailbox. The native participant shared the
+first two faults and the reading of the third, and the current conformance
+suite failed 31 of its 127 selected fixtures against it.
+
+**Decision.**
+1. **A session has a review epoch.** Every act that voids review standing
+   raises it and sets every participant's verdict floor to the head of its
+   journal: a handoff accepted, a unit boundary, a takeover or reviewer
+   transfer, and a seat move. One function does this for all of them.
+2. **A verdict carries the review epoch it was written under**, and one of
+   another epoch never closes a unit or counts for the owner loop. A verdict
+   without the stamp, from a build that does not write it, is held by the floor
+   alone.
+3. **A closed unit records the review epoch it closed under.**
+4. **The holder of a lock keeps its file open.** On POSIX it holds an `flock`
+   on it, and on Windows its handle is opened without delete sharing. A lock
+   file older than 60 seconds is removed only when nothing holds it. A release
+   removes only its own file.
+5. **A sentinel without its pointer is judged under the state lock.** A reader
+   that does not hold the lock takes it and reads again. Under the lock, a
+   session with a valid active record and nothing in its journal, latest,
+   health and cursor areas is a start that died, and the slot is free.
+6. **A seat transition records the notice it owes** in the session record, in
+   the write that records the transition, and the notice's poster removes it.
+   `join`, `health`, every `watch` poll and every poll of the participant
+   loop post what an interrupted command left recorded, whichever
+   implementation recorded it. A notice with the same epoch and body already
+   in its author's journal stands for it and is not appended again.
+7. **The vendored suite moves to c0degeek-ai `ce0579d`.**
+
+**Consequences.** A build before this one still removes a live holder's lock by
+age on POSIX, where nothing refuses the delete; the release then leaves the
+successor's file alone. On Windows this build's open handle refuses that
+delete. A notice found superseded when it is posted late is dropped without a
+line on stderr, because a poll has none to print it on.
+
 ## ADR-0299: The Native Mesh Participant Works With A Reviewer Seat Pool And Antigravity CLI Participants
 
 **Status:** accepted · **Date:** 2026-12-23. Builds on ADR-0293 and amends the

@@ -1298,6 +1298,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1611,6 +1612,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1988,6 +1990,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 2,
      "seat_since": {
       "codex-b": 2,
       "agy": 3
@@ -2372,6 +2375,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 2,
      "seat_since": {
       "codex-b": 2,
       "agy": 3
@@ -2756,6 +2760,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 2,
      "seat_since": {
       "codex-b": 2,
       "agy": 3
@@ -3134,6 +3139,7 @@
       "codex-b": 0,
       "agy": 0
      },
+     "review_epoch": 2,
      "seat_since": {
       "codex-b": 2,
       "agy": 3
@@ -3576,6 +3582,7 @@
       "codex-b": 1,
       "agy": 0
      },
+     "review_epoch": 3,
      "seat_since": {
       "codex-b": 2,
       "agy": 3,
@@ -4025,6 +4032,7 @@
       "codex-b": 1,
       "agy": 0
      },
+     "review_epoch": 3,
      "seat_since": {
       "codex-b": 2,
       "agy": 3,
@@ -4532,6 +4540,7 @@
       "codex-b": 1,
       "agy": 0
      },
+     "review_epoch": 3,
      "seat_since": {
       "codex-b": 2,
       "agy": 3,
@@ -5039,6 +5048,7 @@
       "codex-b": 1,
       "agy": 0
      },
+     "review_epoch": 3,
      "seat_since": {
       "codex-b": 2,
       "agy": 3,
@@ -5538,6 +5548,7 @@
     "codex-b": 1,
     "agy": 0
    },
+   "review_epoch": 3,
    "seat_since": {
     "codex-b": 2,
     "agy": 3,
@@ -5582,8 +5593,8 @@
   }
  },
  "provenance": {
-  "build": "44beabb1f00f+dirty:pair.py",
-  "sha12": "ed58bc0575c5",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

@@ -91,6 +91,7 @@ impl Mesh {
 
     /// One join attempt; `None` when the session changed under it.
     fn join_once(&self, role: &str) -> Result<Option<Out>, MeshError> {
+        self.owed_notices()?;
         let (s, was, seat) = {
             let _g = self.state_lock()?;
             let Some(mut s) = self.active()? else {
@@ -112,6 +113,9 @@ impl Mesh {
             if pauses(&s).contains_key(role) {
                 clear_pause(&mut s, role);
                 seat = self.seat_after_recovery(&mut s, role)?;
+                if let Some(change) = &seat {
+                    change.stage(&mut s);
+                }
                 s.insert("updated_at".into(), json!(utc_now()));
                 self.save(&s)?;
             }
@@ -137,7 +141,8 @@ impl Mesh {
             self.set_health(&s, role, "ready", None, None)?;
             if seat.is_none() {
                 seat = self.seat_claim(&mut s, role)?;
-                if seat.is_some() {
+                if let Some(change) = &seat {
+                    change.stage(&mut s);
                     s.insert("updated_at".into(), json!(utc_now()));
                     self.save(&s)?;
                 }
@@ -145,7 +150,7 @@ impl Mesh {
             (s, was, seat)
         };
         let stderr = match &seat {
-            Some(change) => self.post_seat_notice(&s, role, change)?,
+            Some(change) => self.post_seat_notice(&s, change)?,
             None => String::new(),
         };
         let standby = standbys(&s).iter().any(|r| r == role);
@@ -240,6 +245,7 @@ impl Mesh {
                 ))
             })?),
         };
+        self.owed_notices()?;
         let (s, seat) = {
             let _g = self.state_lock()?;
             let mut s = self.require(role, true)?;
@@ -255,6 +261,9 @@ impl Mesh {
                                  "resume_at": resume, "at": utc_now()});
                 set_pause(&mut s, role, rec);
                 seat = self.seat_after_pause(&mut s, role, first)?;
+                if let Some(change) = &seat {
+                    change.stage(&mut s);
+                }
             }
             s.insert("updated_at".into(), json!(utc_now()));
             self.save(&s)?;
@@ -268,7 +277,7 @@ impl Mesh {
         if let Some(change) = &seat {
             out.stdout.push_str(&change.line);
             out.stdout.push('\n');
-            out.stderr = self.post_seat_notice(&s, role, change)?;
+            out.stderr = self.post_seat_notice(&s, change)?;
         }
         Ok(out)
     }

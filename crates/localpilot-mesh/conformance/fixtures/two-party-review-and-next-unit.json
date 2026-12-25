@@ -11,8 +11,8 @@
   "vcs": "git"
  },
  "provenance": {
-  "build": "825a1d909cfd+dirty:pair.py",
-  "sha12": "32822b62b1b2",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  },
  "steps": [
@@ -1051,6 +1051,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -1099,6 +1100,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -1301,6 +1303,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -1349,6 +1352,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -1551,6 +1555,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -1599,6 +1604,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -1675,14 +1681,16 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 0
       }
      ],
      "unit_opened_at": "<TS>",
      "verdict_floor": {
       "claude": 1,
       "codex": 2
-     }
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "git",
@@ -1813,6 +1821,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -1861,6 +1870,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -1937,14 +1947,16 @@
          "codex"
         ],
         "advisers": []
-       }
+       },
+       "review_epoch": 0
       }
      ],
      "unit_opened_at": "<TS>",
      "verdict_floor": {
       "claude": 1,
       "codex": 2
-     }
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "git",
@@ -2069,6 +2081,7 @@
     "expect_reply": false,
     "body": "AGREE round=1",
     "owner": "claude",
+    "review_epoch": 0,
     "msg_id": "codex:2",
     "to": [
      "claude"
@@ -2117,6 +2130,7 @@
    "expect_reply": false,
    "body": "AGREE round=1",
    "owner": "claude",
+   "review_epoch": 0,
    "msg_id": "codex:2",
    "to": [
     "claude"
@@ -2193,14 +2207,16 @@
        "codex"
       ],
       "advisers": []
-     }
+     },
+     "review_epoch": 0
     }
    ],
    "unit_opened_at": "<TS>",
    "verdict_floor": {
     "claude": 1,
     "codex": 2
-   }
+   },
+   "review_epoch": 1
   },
   "vcs.json": {
    "vcs": "git",

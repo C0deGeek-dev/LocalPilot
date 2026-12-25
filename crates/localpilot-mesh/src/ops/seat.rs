@@ -13,12 +13,13 @@ use super::post::PostArgs;
 use super::read::num_at;
 use super::unit::add_event;
 use super::{
-    authority, others, pause_blocks, pauses, refused, seq_of, settle_status, sid, status, str_of,
-    strings, Mesh, Obj,
+    authority, others, pause_blocks, pauses, refused, review_epoch, schema, seq_of, settle_status,
+    sid, status, str_of, strings, Mesh, Obj,
 };
 use crate::error::MeshError;
 use crate::jsonl;
 use crate::session::requires;
+use crate::timefmt::utc_now;
 use crate::PROTOCOL;
 
 const STANDBY: &str = "standby-seat";
@@ -133,13 +134,16 @@ pub(crate) fn override_applies(s: &Obj) -> bool {
 /// the state lock is released.
 pub(crate) struct SeatChange {
     pub line: String,
+    /// The role whose command made the transition, and the notice's author.
+    by: String,
     notice: PostArgs,
 }
 
 impl SeatChange {
-    fn new(s: &Obj, line: String, body: String, to: String) -> Self {
+    fn new(s: &Obj, by: &str, line: String, body: String, to: String) -> Self {
         Self {
             line,
+            by: by.to_owned(),
             notice: PostArgs {
                 kind: "NOTE".into(),
                 body,
@@ -148,6 +152,16 @@ impl SeatChange {
                 ..PostArgs::default()
             },
         }
+    }
+
+    /// Record the notice in `s`, for the save that records the transition: a
+    /// command that dies before posting it leaves it owed (spec T-6).
+    pub(crate) fn stage(&self, s: &mut Obj) {
+        s.insert(
+            "seat_notices".into(),
+            json!({"epoch": num_at(s, "ownership_epoch"),
+                   "notes": [[self.by, self.notice.body, self.notice.to]]}),
+        );
     }
 }
 
@@ -175,16 +189,30 @@ impl Mesh {
         Ok(last.max(head))
     }
 
-    /// What every seat transition does: a new epoch, and no review standing,
-    /// waits or override carried into it.
-    fn seat_reset(&self, s: &mut Obj) -> Result<i64, MeshError> {
-        let epoch = num_at(s, "ownership_epoch") + 1;
+    /// Void review standing. Every participant's verdict floor becomes the
+    /// head of its journal, which `latest` trails after a crash (spec M-7).
+    /// A schema-2 session also advances its review epoch: a verdict is
+    /// appended outside the state lock, so one written against the session as
+    /// it was before this call can still land above the floor, and only its
+    /// stamp tells it apart.
+    pub(crate) fn invalidate(&self, s: &mut Obj) -> Result<(), MeshError> {
         let mut floor = Obj::new();
         for r in super::participants(s) {
             floor.insert(r.clone(), json!(self.journal_head(s, &r)?));
         }
-        s.insert("ownership_epoch".into(), json!(epoch));
         s.insert("verdict_floor".into(), Value::Object(floor));
+        if schema(s) == 2 {
+            s.insert("review_epoch".into(), json!(review_epoch(s) + 1));
+        }
+        Ok(())
+    }
+
+    /// What every seat transition does: a new epoch, and no review standing,
+    /// waits or override carried into it.
+    fn seat_reset(&self, s: &mut Obj) -> Result<i64, MeshError> {
+        let epoch = num_at(s, "ownership_epoch") + 1;
+        s.insert("ownership_epoch".into(), json!(epoch));
+        self.invalidate(s)?;
         s.insert("waiting".into(), Value::Null);
         s.remove("review");
         s.remove("pause_override");
@@ -261,6 +289,7 @@ impl Mesh {
             let body = format!("{line} resume_at={resume}\n{to} holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.");
             return Ok(Some(SeatChange::new(
                 s,
+                role,
                 line,
                 body,
                 format!("{owner},{to}"),
@@ -279,7 +308,7 @@ impl Mesh {
             "No standby can take the seat either"
         };
         let body = format!("{line}\n{why}; the session waits for whichever account is back first.");
-        Ok(Some(SeatChange::new(s, line, body, owner)))
+        Ok(Some(SeatChange::new(s, role, line, body, owner)))
     }
 
     /// After the holder's own pause clears, in the same rewrite: no agreement
@@ -302,7 +331,7 @@ impl Mesh {
         );
         let line = format!("SEAT_HOLDER_BACK role={role} epoch={epoch}");
         let body = format!("{line}\nReview standing was reset: send a new REVIEW_REQUEST.");
-        Ok(Some(SeatChange::new(s, line, body, authority(s).0)))
+        Ok(Some(SeatChange::new(s, role, line, body, authority(s).0)))
     }
 
     /// A healthy standby takes the seat from a paused holder, unless a standby
@@ -325,25 +354,83 @@ impl Mesh {
                 }
                 let line = self.seat_move(s, role, "available", role)?;
                 let body = format!("{line}\n{role} holds the reviewer seat. Review standing was reset: send it a new REVIEW_REQUEST.");
-                return Ok(Some(SeatChange::new(s, line, body, owner)));
+                return Ok(Some(SeatChange::new(s, role, line, body, owner)));
             }
         }
         Ok(None)
     }
 
-    /// Post a transition's notice, only while the epoch it left is current;
-    /// returns what the command prints on stderr.
+    /// Post a transition's notice, only while the epoch it left is current,
+    /// then drop it from the record; returns what the command prints on
+    /// stderr.
     pub(crate) fn post_seat_notice(
         &self,
         s: &Obj,
-        role: &str,
         change: &SeatChange,
     ) -> Result<String, MeshError> {
-        match self.post_message(role, &change.notice, Some(sid(s)), true, None) {
+        let stderr = self.post_notice(sid(s), &change.by, &change.notice)?;
+        self.clear_seat_notices(sid(s), change.notice.seat_epoch.unwrap_or_default())?;
+        Ok(stderr)
+    }
+
+    fn post_notice(&self, session: &str, by: &str, notice: &PostArgs) -> Result<String, MeshError> {
+        match self.post_message(by, notice, Some(session), true, None) {
             Ok(_) => Ok(String::new()),
             Err(MeshError::Refused(why)) if why.starts_with(SUPERSEDED) => Ok(format!("{why}\n")),
             Err(e) => Err(e),
         }
+    }
+
+    /// Drop the recorded notices of `epoch`, once they are posted.
+    fn clear_seat_notices(&self, session: &str, epoch: i64) -> Result<(), MeshError> {
+        let _g = self.state_lock()?;
+        let Some(mut fresh) = self.active()? else {
+            return Ok(());
+        };
+        let staged = fresh
+            .get("seat_notices")
+            .and_then(|n| n.get("epoch"))
+            .and_then(Value::as_i64);
+        if sid(&fresh) == session && staged == Some(epoch) {
+            fresh.remove("seat_notices");
+            fresh.insert("updated_at".into(), json!(utc_now()));
+            self.save(&fresh)?;
+        }
+        Ok(())
+    }
+
+    /// Post the seat notices an interrupted command left recorded (spec T-6).
+    /// Run by the commands that record them and by every waiting participant,
+    /// so the owner and the new holder are told without the dead command's
+    /// role acting.
+    pub(crate) fn owed_notices(&self) -> Result<(), MeshError> {
+        let Some(s) = self.active()? else {
+            return Ok(());
+        };
+        let Some(owed) = s.get("seat_notices").and_then(Value::as_object) else {
+            return Ok(());
+        };
+        if !matches!(status(&s), "active" | "paused") {
+            return Ok(());
+        }
+        let epoch = num_at(owed, "epoch");
+        for note in owed
+            .get("notes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let part = |i: usize| note.get(i).and_then(Value::as_str).unwrap_or_default();
+            let notice = PostArgs {
+                kind: "NOTE".into(),
+                body: part(1).to_owned(),
+                to: Some(part(2).to_owned()),
+                seat_epoch: Some(epoch),
+                ..PostArgs::default()
+            };
+            self.post_notice(sid(&s), part(0), &notice)?;
+        }
+        self.clear_seat_notices(sid(&s), epoch)
     }
 }
 
@@ -463,16 +550,158 @@ mod tests {
         let m = mesh(dir.path());
         let mut then = obj(record());
         then.insert("ownership_epoch".into(), json!(2));
-        let late = SeatChange::new(&then, "L".into(), "late".into(), "localpilot".into());
-        let err = m.post_seat_notice(&then, "codex", &late).unwrap();
+        let late = SeatChange::new(
+            &then,
+            "codex",
+            "L".into(),
+            "late".into(),
+            "localpilot".into(),
+        );
+        let err = m.post_seat_notice(&then, &late).unwrap();
         assert!(err.starts_with("SEAT_NOTICE_SUPERSEDED epoch=2"), "{err}");
         let s = obj(record());
-        let current = SeatChange::new(&s, "L".into(), "current".into(), "localpilot".into());
-        assert_eq!(m.post_seat_notice(&s, "codex", &current).unwrap(), "");
+        let current = SeatChange::new(
+            &s,
+            "codex",
+            "L".into(),
+            "current".into(),
+            "localpilot".into(),
+        );
+        assert_eq!(m.post_seat_notice(&s, &current).unwrap(), "");
         let posted = jsonl::records(&m.mb.journal(SID, "codex")).unwrap();
         assert_eq!(posted.len(), 1);
         assert_eq!(str_of(&posted[0], "body"), Some("current"));
         assert_eq!(str_of(&posted[0], "protocol"), Some("1.8"));
         assert_eq!(num_at(&posted[0], "epoch"), 3);
+    }
+
+    #[test]
+    fn invalidation_floors_at_the_journal_head_and_moves_the_review_epoch() {
+        let dir = tempfile::tempdir().unwrap();
+        let mesh = mesh(dir.path());
+        let sd = dir
+            .path()
+            .join(".pair-programming")
+            .join("sessions")
+            .join(SID);
+        // A post that died after its append: `latest` trails the journal.
+        std::fs::create_dir_all(sd.join("latest")).unwrap();
+        std::fs::write(
+            sd.join("latest").join("codex.json"),
+            json!({"seq": 1}).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            sd.join("journal").join("codex.jsonl"),
+            format!("{}\n{}\n", json!({"seq": 1}), json!({"seq": 2})),
+        )
+        .unwrap();
+        let mut s = obj(record());
+        mesh.invalidate(&mut s).unwrap();
+        assert_eq!(
+            s["verdict_floor"],
+            json!({"codex": 2, "localpilot": 0, "agy": 0})
+        );
+        assert_eq!(s["review_epoch"], json!(1));
+        mesh.invalidate(&mut s).unwrap();
+        assert_eq!(s["review_epoch"], json!(2));
+    }
+
+    #[test]
+    fn a_verdict_carries_the_review_epoch_it_was_written_under() {
+        let dir = tempfile::tempdir().unwrap();
+        let mesh = mesh(dir.path());
+        let rec = dir
+            .path()
+            .join(".pair-programming")
+            .join("sessions")
+            .join(SID)
+            .join("session.v2.json");
+        let mut s = obj(record());
+        s.insert("review_epoch".into(), json!(4));
+        std::fs::write(&rec, Value::Object(s).to_string()).unwrap();
+        let post = |kind: &str| {
+            let a = PostArgs {
+                kind: kind.into(),
+                ..note("localpilot")
+            };
+            mesh.post_message("codex", &a, Some(SID), true, None)
+                .unwrap()
+        };
+        assert_eq!(post("VERDICT")["review_epoch"], json!(4));
+        assert!(!post("NOTE").contains_key("review_epoch"));
+    }
+
+    /// The session record with the notice of a seat transition still staged.
+    fn staged(root: &Path, change: &SeatChange) -> Mesh {
+        let m = mesh(root);
+        let mut s = obj(record());
+        change.stage(&mut s);
+        m.save(&s).unwrap();
+        m
+    }
+
+    fn back() -> SeatChange {
+        let body = "SEAT_HOLDER_BACK role=codex epoch=3\nReview standing was reset: send a new REVIEW_REQUEST.";
+        SeatChange::new(
+            &obj(record()),
+            "codex",
+            "L".into(),
+            body.into(),
+            "localpilot".into(),
+        )
+    }
+
+    #[test]
+    fn a_transition_records_the_notice_it_owes() {
+        let mut s = obj(record());
+        back().stage(&mut s);
+        assert_eq!(
+            s["seat_notices"],
+            json!({"epoch": 3, "notes": [["codex", "SEAT_HOLDER_BACK role=codex epoch=3\nReview standing was reset: send a new REVIEW_REQUEST.", "localpilot"]]})
+        );
+    }
+
+    #[test]
+    fn a_notice_left_owed_is_posted_once_by_whoever_reads_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = staged(dir.path(), &back());
+        m.owed_notices().unwrap();
+        m.owed_notices().unwrap();
+        let posted = jsonl::records(&m.mb.journal(SID, "codex")).unwrap();
+        assert_eq!(posted.len(), 1, "{posted:?}");
+        assert_eq!(num_at(&posted[0], "epoch"), 3);
+        assert_eq!(strings(posted[0].get("to")), ["localpilot"]);
+        assert!(!m.active().unwrap().unwrap().contains_key("seat_notices"));
+    }
+
+    #[test]
+    fn a_notice_appended_before_its_command_died_is_not_posted_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = staged(dir.path(), &back());
+        let s = m.active().unwrap().unwrap();
+        // Posted, and the command died before it cleared the record.
+        m.post_notice(SID, "codex", &back().notice).unwrap();
+        assert!(s.contains_key("seat_notices"));
+        m.owed_notices().unwrap();
+        assert_eq!(
+            jsonl::records(&m.mb.journal(SID, "codex")).unwrap().len(),
+            1
+        );
+        assert!(!m.active().unwrap().unwrap().contains_key("seat_notices"));
+    }
+
+    #[test]
+    fn a_superseded_notice_left_owed_is_dropped_unposted() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = staged(dir.path(), &back());
+        let mut s = m.active().unwrap().unwrap();
+        s.insert("ownership_epoch".into(), json!(4));
+        m.save(&s).unwrap();
+        m.owed_notices().unwrap();
+        assert!(jsonl::records(&m.mb.journal(SID, "codex"))
+            .unwrap()
+            .is_empty());
+        assert!(!m.active().unwrap().unwrap().contains_key("seat_notices"));
     }
 }

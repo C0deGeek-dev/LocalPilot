@@ -699,7 +699,8 @@
      "verdict_floor": {
       "claude": 0,
       "codex": 1
-     }
+     },
+     "review_epoch": 1
     },
     "sessions/<SID>/wakes/codex.jsonl": [
      {
@@ -959,7 +960,8 @@
      "verdict_floor": {
       "claude": 0,
       "codex": 1
-     }
+     },
+     "review_epoch": 1
     },
     "sessions/<SID>/wakes/claude.jsonl": [
      {
@@ -1232,7 +1234,8 @@
      "verdict_floor": {
       "claude": 0,
       "codex": 1
-     }
+     },
+     "review_epoch": 1
     },
     "sessions/<SID>/wakes/claude.jsonl": [
      {
@@ -1536,7 +1539,8 @@
      "verdict_floor": {
       "claude": 0,
       "codex": 1
-     }
+     },
+     "review_epoch": 1
     },
     "sessions/<SID>/wakes/claude.jsonl": [
      {
@@ -1838,7 +1842,8 @@
    "verdict_floor": {
     "claude": 0,
     "codex": 1
-   }
+   },
+   "review_epoch": 1
   },
   "sessions/<SID>/wakes/claude.jsonl": [
    {
@@ -1890,8 +1895,8 @@
   }
  },
  "provenance": {
-  "build": "761f3d02d046+dirty:pair.py",
-  "sha12": "5604f4603d4d",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

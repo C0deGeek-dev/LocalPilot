@@ -353,12 +353,7 @@ impl Mesh {
         s.insert("phase".into(), json!("implement"));
         s.insert("waiting".into(), Value::Null);
         s.insert("takeover_authorizations".into(), json!([]));
-        let mut floors = Obj::new();
-        for r in participants(s) {
-            let latest: Option<Obj> = fsio::read_json(&self.mb.latest(sid(s), &r), "latest")?;
-            floors.insert(r.clone(), json!(latest.as_ref().map_or(0, seq_of)));
-        }
-        s.insert("verdict_floor".into(), json!(floors));
+        self.invalidate(s)?;
         let duty = if event == "reviewer-transfer" {
             "reviewer"
         } else if str_of(s, "owner") == Some(to) {

@@ -1321,8 +1321,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 2
-     }
+      "claude": 2,
+      "codex": 1
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -1586,8 +1588,10 @@
      },
      "pauses": {},
      "verdict_floor": {
-      "claude": 2
-     }
+      "claude": 2,
+      "codex": 1
+     },
+     "review_epoch": 1
     },
     "vcs.json": {
      "vcs": "none",
@@ -1845,8 +1849,10 @@
    },
    "pauses": {},
    "verdict_floor": {
-    "claude": 2
-   }
+    "claude": 2,
+    "codex": 1
+   },
+   "review_epoch": 1
   },
   "vcs.json": {
    "vcs": "none",
@@ -1854,8 +1860,8 @@
   }
  },
  "provenance": {
-  "build": "825a1d909cfd+dirty:pair.py",
-  "sha12": "32822b62b1b2",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

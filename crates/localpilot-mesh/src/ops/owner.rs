@@ -23,7 +23,9 @@ use super::read::num_at;
 use super::seat::standby_on;
 use super::signoff::agreement_problem;
 use super::unit::{git, write_denied};
-use super::{authority, participants, seq_of, sid, str_of, Mesh, Obj, MAX_BODY};
+use super::{
+    authority, other_epoch, participants, review_epoch, seq_of, sid, str_of, Mesh, Obj, MAX_BODY,
+};
 use crate::error::MeshError;
 use crate::jsonl;
 use crate::layout::MAILBOX_DIR;
@@ -172,7 +174,9 @@ impl Mesh {
         };
         let (_, required, _) = authority(&s);
         let standing = |m: &&Obj, reviewer: &str| {
-            str_of(m, "role") == Some(reviewer) && seq_of(m) > num_at(&floor, reviewer)
+            str_of(m, "role") == Some(reviewer)
+                && seq_of(m) > num_at(&floor, reviewer)
+                && !other_epoch(m, review_epoch(&s))
         };
         let latest_id = requests
             .last()

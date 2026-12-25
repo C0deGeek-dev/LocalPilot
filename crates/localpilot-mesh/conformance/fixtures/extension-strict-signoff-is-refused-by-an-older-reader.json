@@ -528,6 +528,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "localpilot:2",
       "to": [
        "claude"
@@ -552,6 +553,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "localpilot:2",
      "to": [
       "claude"
@@ -705,6 +707,7 @@
       "expect_reply": false,
       "body": "AGREE round=1",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "localpilot:2",
       "to": [
        "claude"
@@ -729,6 +732,7 @@
      "expect_reply": false,
      "body": "AGREE round=1",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "localpilot:2",
      "to": [
       "claude"
@@ -874,6 +878,7 @@
     "expect_reply": false,
     "body": "AGREE round=1",
     "owner": "claude",
+    "review_epoch": 0,
     "msg_id": "localpilot:2",
     "to": [
      "claude"
@@ -898,6 +903,7 @@
    "expect_reply": false,
    "body": "AGREE round=1",
    "owner": "claude",
+   "review_epoch": 0,
    "msg_id": "localpilot:2",
    "to": [
     "claude"
@@ -963,8 +969,8 @@
   }
  },
  "provenance": {
-  "build": "825a1d909cfd+dirty:pair.py",
-  "sha12": "32822b62b1b2",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  },
  "legacy_build": "44abd65:pair.py"

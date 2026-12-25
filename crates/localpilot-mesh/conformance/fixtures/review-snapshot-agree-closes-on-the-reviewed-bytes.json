@@ -678,6 +678,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -727,6 +728,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -918,6 +920,7 @@
       "expect_reply": false,
       "body": "AGREE round=1 blocking=0 important=0",
       "owner": "claude",
+      "review_epoch": 0,
       "msg_id": "codex:2",
       "to": [
        "claude"
@@ -967,6 +970,7 @@
      "expect_reply": false,
      "body": "AGREE round=1 blocking=0 important=0",
      "owner": "claude",
+     "review_epoch": 0,
      "msg_id": "codex:2",
      "to": [
       "claude"
@@ -1150,6 +1154,7 @@
     "expect_reply": false,
     "body": "AGREE round=1 blocking=0 important=0",
     "owner": "claude",
+    "review_epoch": 0,
     "msg_id": "codex:2",
     "to": [
      "claude"
@@ -1199,6 +1204,7 @@
    "expect_reply": false,
    "body": "AGREE round=1 blocking=0 important=0",
    "owner": "claude",
+   "review_epoch": 0,
    "msg_id": "codex:2",
    "to": [
     "claude"
@@ -1280,8 +1286,8 @@
   }
  },
  "provenance": {
-  "build": "2a596568e512+dirty:pair.py",
-  "sha12": "0b0a2fac3a26",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }

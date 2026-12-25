@@ -8,8 +8,8 @@ use super::seat::{
     recipients, seat_pool, session_protocol, standby_on, standbys, superseded, NO_MAIL,
 };
 use super::{
-    clear_pause, num, participants, pauses, refused, schema, seq_of, sid, str_of, strings,
-    the_peer, waiting_map, Mesh, Obj, Out, BROADCAST_KINDS, FORWARD_TTL, KINDS, MAX_BODY,
+    clear_pause, num, participants, pauses, refused, review_epoch, schema, seq_of, sid, str_of,
+    strings, the_peer, waiting_map, Mesh, Obj, Out, BROADCAST_KINDS, FORWARD_TTL, KINDS, MAX_BODY,
 };
 use crate::error::MeshError;
 use crate::jsonl;
@@ -410,6 +410,17 @@ impl Mesh {
         let jp = self.mb.journal(sid(&s), role);
         let m = {
             let _g = Lock::acquire(&self.mb.role_lock(sid(&s), role))?;
+            // A seat notice is posted once however often it is offered (T-6).
+            if let Some(epoch) = a.seat_epoch {
+                let posted = jsonl::records(&jp)?.into_iter().find(|old| {
+                    str_of(old, "kind") == Some(kind)
+                        && old.get("epoch").and_then(Value::as_i64) == Some(epoch)
+                        && str_of(old, "body") == Some(body)
+                });
+                if let Some(old) = posted {
+                    return Ok(old);
+                }
+            }
             let seq = self.journal_head(&s, role)? + 1;
             let at = utc_now();
             let mut m = Obj::new();
@@ -432,6 +443,10 @@ impl Mesh {
                     "owner".into(),
                     s.get("owner").cloned().unwrap_or(Value::Null),
                 );
+            }
+            // The review epoch of the same reading (see `Mesh::invalidate`).
+            if schema(&s) == 2 && kind == "VERDICT" {
+                m.insert("review_epoch".into(), json!(review_epoch(&s)));
             }
             // The seat epoch it was addressed under, for the seat gate (T-6).
             if standby_on(&s) {

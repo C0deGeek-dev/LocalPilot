@@ -834,6 +834,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1100,6 +1101,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1365,6 +1367,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1629,6 +1632,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -1893,6 +1897,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -2157,6 +2162,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "seat_since": {
       "codex-b": 2
      },
@@ -2408,6 +2414,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -2663,6 +2670,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -2922,6 +2930,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -3177,6 +3186,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -3444,6 +3454,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -3720,6 +3731,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -3992,6 +4004,7 @@
       "codex-a": 1,
       "codex-b": 0
      },
+     "review_epoch": 1,
      "events": [
       {
        "at": "<TS>",
@@ -4258,6 +4271,7 @@
     "codex-a": 1,
     "codex-b": 0
    },
+   "review_epoch": 1,
    "events": [
     {
      "at": "<TS>",
@@ -4298,8 +4312,8 @@
   }
  },
  "provenance": {
-  "build": "eb053054cee4+dirty:pair.py",
-  "sha12": "b0021c58f5cf",
+  "build": "bca603014119+dirty:pair.py",
+  "sha12": "f6ac3f574a20",
   "note": "captured from the reference and reviewed; never regenerate with a build under test"
  }
 }
